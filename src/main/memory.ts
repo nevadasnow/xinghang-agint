@@ -158,13 +158,42 @@ export interface MemoryL2 {
   evidenceSnippet?: string
 }
 
+/** 冲突记录（M2：本地词法检测与 resolver 共用） */
+export interface ConflictLogEntry {
+  id: string
+  oldL2Id: string
+  newL2Id: string
+  /** 检测来源：local=本地词法 / resolver=LLM 判定 */
+  detector: 'local' | 'resolver'
+  reason: 'contradiction' | 'correction'
+  /** 命中的矛盾词对（如「喜欢↔不喜欢」） */
+  pair?: string
+  /** old/new 证据原文片段 */
+  evidenceOld?: string
+  evidenceNew?: string
+  status: 'queued' | 'resolved' | 'clarification_needed' | 'dismissed'
+  /** resolver 判定结果（resolved 后写） */
+  resolutionType?: 'unrelated' | 'context_difference' | 'preference_evolution' | 'direct_conflict' | 'uncertain'
+  priority: 'high' | 'normal' | 'idle'
+  createdAt: number
+  resolvedAt?: number
+}
+
+export interface ReflectionLogEntry {
+  id: string
+  createdAt: number
+  type: string
+  summary: string
+  details?: string
+}
+
 export interface MemoryStoreV2 extends MemoryStore {
   schemaVersion: number
   l0: MemoryL0
   l1: MemoryL1
   l2: MemoryL2[]
-  conflictLogs: unknown[]
-  reflectionLogs: { id: string; createdAt: number; type: string; summary: string; details?: string }[]
+  conflictLogs: ConflictLogEntry[]
+  reflectionLogs: ReflectionLogEntry[]
 }
 
 /** L0 字段白名单（照 Cyrene L0_FIELD_DESCRIPTIONS 的精简版） */
@@ -193,8 +222,14 @@ function isValidL2(m: unknown): m is MemoryL2 {
   return typeof x.id === 'string' && typeof x.content === 'string' && x.content.trim().length > 0
 }
 
-function isValidL0(m: unknown): m is MemoryL0 {
+/** 宽松校验冲突日志（兼容旧数据与未知结构） */
+function isValidConflictLog(m: unknown): m is ConflictLogEntry {
   if (!m || typeof m !== 'object') return false
+  const x = m as Partial<ConflictLogEntry>
+  return typeof x.id === 'string' && typeof x.oldL2Id === 'string' && typeof x.newL2Id === 'string'
+}
+
+function isValidL0(m: unknown): m is MemoryL0 {  if (!m || typeof m !== 'object') return false
   const x = m as Partial<MemoryL0>
   return (
     typeof x.preferredName === 'string' &&
@@ -240,8 +275,13 @@ export function loadMemoryV2(): MemoryStoreV2 {
       entries: Array.isArray(raw.entries)
         ? raw.entries.filter((e): e is MemoryEntry => Boolean(e && typeof e.id === 'string' && typeof e.text === 'string'))
         : [],
-      conflictLogs: Array.isArray(raw.conflictLogs) ? raw.conflictLogs : [],
-      reflectionLogs: Array.isArray(raw.reflectionLogs) ? raw.reflectionLogs : []
+      conflictLogs: Array.isArray(raw.conflictLogs) ? raw.conflictLogs.filter(isValidConflictLog) : [],
+      reflectionLogs: Array.isArray(raw.reflectionLogs)
+        ? raw.reflectionLogs.filter(
+            (r): r is ReflectionLogEntry =>
+              Boolean(r && typeof r === 'object' && typeof (r as Partial<ReflectionLogEntry>).id === 'string')
+          )
+        : []
     }
   } catch {
     return createDefaultV2()
@@ -257,6 +297,11 @@ function saveMemoryV2(store: MemoryStoreV2): void {
   } catch (e) {
     console.error('[memory] 写入失败:', (e as Error)?.message)
   }
+}
+
+/** 供 memory-decay 等模块直接写回（内部统一走 v2 结构） */
+export function writeMemoryV2(store: MemoryStoreV2): void {
+  saveMemoryV2(store)
 }
 
 /** L0：读取画像 */
@@ -309,6 +354,8 @@ export function addL2Memory(input: {
   sourceQuote?: string
   triggerText?: string
   sourceConversationId?: string
+  /** true = 压缩生成的总结条目（compress 事务用） */
+  isSummary?: boolean
 }): MemoryL2 {
   const st = loadMemoryV2()
   const content = (input.content ?? '').trim().slice(0, 500)
@@ -319,7 +366,8 @@ export function addL2Memory(input: {
     createdAt: Date.now(),
     weight: 30,
     status: 'active',
-    conflictWith: []
+    conflictWith: [],
+    isSummary: Boolean(input.isSummary)
   }
   if (input.slug && typeof input.slug === 'string') mem.slug = input.slug.trim().slice(0, 20)
   if (input.sourceQuote && typeof input.sourceQuote === 'string') mem.sourceQuote = input.sourceQuote.trim().slice(0, 500)
@@ -337,6 +385,92 @@ export function addL2Memory(input: {
   }
   saveMemoryV2(st)
   return mem
+}
+
+/** L2：按 id 取单条（M2 冲突/压缩用） */
+export function getL2ById(id: string): MemoryL2 | undefined {
+  return loadMemoryV2().l2.find((m) => m.id === id)
+}
+
+/** L2：批量改状态（返回实际改动的 id 列表） */
+export function updateL2Status(ids: string[], status: MemoryL2['status']): string[] {
+  if (!Array.isArray(ids) || ids.length === 0) return []
+  const st = loadMemoryV2()
+  const changed: string[] = []
+  for (const m of st.l2) {
+    if (ids.includes(m.id) && m.status !== status) {
+      m.status = status
+      changed.push(m.id)
+    }
+  }
+  if (changed.length > 0) saveMemoryV2(st)
+  return changed
+}
+
+/** L2：给条目打冲突标记（写入冲突的另一方 id 与证据；返回是否真的改了） */
+export function markL2Conflict(memoryId: string, conflictWithId: string, evidenceSnippet?: string): boolean {
+  const st = loadMemoryV2()
+  const m = st.l2.find((x) => x.id === memoryId)
+  if (!m) return false
+  if (!m.conflictWith.includes(conflictWithId)) m.conflictWith.push(conflictWithId)
+  if (evidenceSnippet && typeof evidenceSnippet === 'string') m.evidenceSnippet = evidenceSnippet.trim().slice(0, 300)
+  // 冲突双方中，旧条目降为 aging（不再满权重参与检索，等待 resolver 判定）
+  const old = st.l2.find((x) => x.id === conflictWithId)
+  if (old && (old.status === 'active' || old.status === 'aging') && old.status !== 'aging') old.status = 'aging'
+  if (!old?.conflictWith.includes(memoryId)) old?.conflictWith.push(memoryId)
+  saveMemoryV2(st)
+  return true
+}
+
+/** 冲突双方解除标记（resolver 判定「无关/语境不同」时用）；返回是否真的清掉了 */
+export function clearL2Conflict(memoryId: string, otherId: string): boolean {
+  const st = loadMemoryV2()
+  const m = st.l2.find((x) => x.id === memoryId)
+  if (!m) return false
+  const before = m.conflictWith.length
+  m.conflictWith = m.conflictWith.filter((id) => id !== otherId)
+  const old = st.l2.find((x) => x.id === otherId)
+  if (old) old.conflictWith = (old.conflictWith ?? []).filter((id) => id !== memoryId)
+  saveMemoryV2(st)
+  return m.conflictWith.length !== before
+}
+
+/** 冲突日志：读取（新→旧） */
+export function listConflictLogs(limit = 100): ConflictLogEntry[] {
+  return loadMemoryV2()
+    .conflictLogs.slice()
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, limit)
+}
+
+/** 冲突日志：追加（上限 100 条） */
+export function appendConflictLog(entry: Omit<ConflictLogEntry, 'id' | 'createdAt'>): ConflictLogEntry {
+  const st = loadMemoryV2()
+  const log: ConflictLogEntry = {
+    id: `conf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    createdAt: Date.now(),
+    ...entry
+  }
+  if (!Array.isArray(st.conflictLogs)) st.conflictLogs = []
+  st.conflictLogs.push(log)
+  if (st.conflictLogs.length > 100) st.conflictLogs = st.conflictLogs.slice(-100)
+  saveMemoryV2(st)
+  return log
+}
+
+/** 冲突日志：按 id 更新状态/判定结果 */
+export function updateConflictLog(id: string, patch: Partial<Pick<ConflictLogEntry, 'status' | 'resolutionType' | 'resolvedAt' | 'priority'>>): boolean {
+  const st = loadMemoryV2()
+  const log = st.conflictLogs.find((x) => x.id === id)
+  if (!log) return false
+  Object.assign(log, patch)
+  saveMemoryV2(st)
+  return true
+}
+
+/** 冲突日志：全部（不截断，resolver 用） */
+export function getAllConflictLogs(): ConflictLogEntry[] {
+  return loadMemoryV2().conflictLogs
 }
 
 /** L2：删除一条（返回是否真的删掉） */
