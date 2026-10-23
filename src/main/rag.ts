@@ -1,7 +1,7 @@
 import { statSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
-import { listMemory } from './memory'
+import { listMemory, getAutoL2 } from './memory'
 import { dataFilePath, listSessions } from './store'
 
 /**
@@ -23,7 +23,7 @@ import { dataFilePath, listSessions } from './store'
  */
 
 export interface RagDocBlock {
-  src: 'memory' | 'file' | 'history'
+  src: 'memory' | 'memory2' | 'file' | 'history'
   name: string
   text: string
 }
@@ -186,12 +186,12 @@ function tokenize(text: string): string[] {
 // ---------- BM25 ----------
 
 interface BlockIndex {
-  src: 'memory' | 'file' | 'history'
+  src: 'memory' | 'memory2' | 'file' | 'history'
   name: string
   text: string
   terms: string[]
   len: number
-  /** 历史会话的时间衰减系数（0~1，越旧越小；记忆/文件为 1） */
+  /** 历史会话的时间衰减系数（0~1，越旧越小）；P1 自动记忆按权重折算；其余为 1 */
   decay: number
   /** 历史块的来源会话 id（用于按当前会话排除；记忆/文件为空） */
   sessionId?: string
@@ -300,13 +300,29 @@ export function retrieveRelevant(
   const qTerms = tokenize(q)
   if (qTerms.length === 0) return []
 
-  // 记忆条目：每条一块
+  // 记忆条目：手动记忆每条一块
   const memBlocks: BlockIndex[] = listMemory()
     .filter((m) => m && typeof m.text === 'string' && m.text.trim())
     .map((m) => {
       const text = m.text.trim()
       const terms = tokenize(text)
       return { src: 'memory' as const, name: m.id, text, terms, len: terms.length, decay: 1 }
+    })
+
+  // P1 自动记忆（L2 片段）：仅 active/aging 参与检索，weight 折算检索衰减（30→1.0 / 10→0.5 / 0→0.2）
+  const l2Blocks: BlockIndex[] = getAutoL2()
+    .filter((m) => (m.status === 'active' || m.status === 'aging') && m.content && m.content.trim())
+    .map((m) => {
+      const text = m.content.trim()
+      const terms = tokenize(text)
+      return {
+        src: 'memory2' as const,
+        name: m.slug || m.id,
+        text,
+        terms,
+        len: terms.length,
+        decay: Math.max(0.2, Math.min(1, m.weight / 30))
+      }
     })
 
   // 文件：每个文件切块
@@ -336,8 +352,9 @@ export function retrieveRelevant(
       : historyCache.blocks
   })()
 
-  const pool = buildIndex([...memBlocks, ...fileBlocks, ...historyBlocks])
-  const memHits = topFor(memBlocks, qTerms, memK, pool)
+  const pool = buildIndex([...memBlocks, ...l2Blocks, ...fileBlocks, ...historyBlocks])
+  // 手动记忆 + 自动 L2 片段合一路取 topK（自动片段带权重衰减参与打分）
+  const memHits = topFor([...memBlocks, ...l2Blocks], qTerms, memK, pool)
   const fileHits = topFor(fileBlocks, qTerms, fileK, pool)
   // 历史命中：得分乘时间衰减后排序取 topK
   const historyHits = historyBlocks
@@ -373,7 +390,14 @@ export function renderRagBlock(query: string, excludeSessionId?: string): string
   const lines: string[] = ['# 相关资料（按当前话题从本地资料库检索命中）']
   for (let i = 0; i < hits.length; i++) {
     const h = hits[i]
-    const tag = h.src === 'memory' ? '记忆' : h.src === 'history' ? `历史《${h.name}》` : `文件《${h.name}》`
+    const tag =
+      h.src === 'memory'
+        ? '记忆'
+        : h.src === 'memory2'
+          ? `记忆《${h.name}》`
+          : h.src === 'history'
+            ? `历史《${h.name}》`
+            : `文件《${h.name}》`
     lines.push(`${i + 1}. [${tag}] ${h.text}`)
   }
   lines.push('')

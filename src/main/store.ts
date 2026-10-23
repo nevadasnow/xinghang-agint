@@ -120,6 +120,7 @@ export const DEFAULT_CONFIG: LlmConfig = {
   autoLaunch: false,
   globalShortcutEnabled: true,
   globalShortcut: 'CommandOrControl+Shift+S',
+  memoryAutoEnabled: true,
   schemaVersion: CONFIG_SCHEMA_VERSION
 }
 
@@ -206,6 +207,9 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
     typeof src.temperature === 'number' && Number.isFinite(src.temperature)
       ? Math.min(2, Math.max(0, src.temperature))
       : DEFAULT_CONFIG.temperature
+  // P1 记忆自动积累总开关：缺失时默认开启
+  const memoryAutoEnabled =
+    typeof src.memoryAutoEnabled === 'boolean' ? src.memoryAutoEnabled : DEFAULT_CONFIG.memoryAutoEnabled
 
   // 工具/技能按模式开关（参照 Shorekeeper normalizeGeneralSettings 的 toolModeOverrides/chatToolsEnabled）
   const toolModeOverrides: Record<string, Record<string, boolean>> = {}
@@ -291,6 +295,7 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
       typeof src.globalShortcut === 'string' && src.globalShortcut.trim()
         ? src.globalShortcut.trim()
         : DEFAULT_CONFIG.globalShortcut,
+    memoryAutoEnabled,
     schemaVersion: CONFIG_SCHEMA_VERSION
   }
 }

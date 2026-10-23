@@ -26,7 +26,8 @@ import { renderProfileBlock, renderTaskBlock } from './facts'
 import { mimoProbe, probe, synthesize, synthesizeMiMo, ttsCacheClear, ttsCacheDeleteText, ttsCacheStats } from './tts'
 import { indexttsCacheDeleteText, indexttsStatus, indexttsSttStatus, indexttsSynthesize } from './indextts'
 import { listDir, readWorkspaceFile, revealInFolder, workspaceRoot } from './workspace'
-import { addMemory, deleteMemory, listMemory, updateMemory } from './memory'
+import { addMemory, deleteMemory, listMemory, renderMemoryAutoBlock, updateMemory } from './memory'
+import { scheduleMemoryWrite } from './memory-scheduler'
 import { listDocuments, removeDocument, renderFilesFull, renderRagBlock, saveDocument } from './rag'
 import {
   deleteReminder,
@@ -524,7 +525,8 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   confirmDangerousTools: cfg.confirmDangerousTools !== false,
   autoLaunch: cfg.autoLaunch,
   globalShortcutEnabled: cfg.globalShortcutEnabled,
-  globalShortcut: cfg.globalShortcut
+  globalShortcut: cfg.globalShortcut,
+  memoryAutoEnabled: cfg.memoryAutoEnabled !== false
   }
   }
   
@@ -636,7 +638,10 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   const lastUserText = lastUserMsg && typeof lastUserMsg.content === 'string' ? lastUserMsg.content.trim() : ''
   const ragBlock = renderRagBlock(lastUserText, payload.sessionId)
   const attachNames = Array.isArray(lastUserMsg?.attachments) ? lastUserMsg.attachments.map((a) => a && a.name ? a.name : '').filter(Boolean) : []
-  const memoryBlock = ragBlock || (attachNames.length > 0 ? renderFilesFull(attachNames) : '')
+  // P1：自动积累的画像/近况（L0+L1）固定小体积注入；L2 片段走上面 rag 检索按需注入
+  const autoBlock = renderMemoryAutoBlock()
+  const attachBlock = ragBlock || (attachNames.length > 0 ? renderFilesFull(attachNames) : '')
+  const memoryBlock = [autoBlock, attachBlock].filter(Boolean).join('\n\n')
   if (memoryBlock) console.log(`[rag] query=${lastUserText.slice(0, 60)} hits=${(memoryBlock.match(/^\d+\./gm) || []).length}`)
   const system = buildSystemPrompt(
   payload.mode,
@@ -748,6 +753,8 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   toolCalls: result.toolCalls,
   stopped: result.stopped
   })
+  // P1 记忆自动积累：本轮对话沉淀入队（异步，绝不阻塞；开关关闭时内部直接跳过）
+  scheduleMemoryWrite(lastUserText, result.content, payload.sessionId ?? '')
   } catch (err) {
   emit({ type: 'error', round: 0, message: (err as Error).message })
   } finally {

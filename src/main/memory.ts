@@ -1,17 +1,20 @@
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
 
 /**
- * 记忆库（E0：Agent 记忆）
+ * 记忆库（E0：Agent 记忆 + P1：记忆自动积累）
  *
- * 一段持久化的「你记得的事」：用户在记忆库面板里手动维护的记忆条目，
- * 会在每次对话时注入 system prompt（见 prompts.ts 的 renderMemoryBlock /
- * index.ts 的 runChatStream），让 agent 在后续对话中能引用这些记忆。
+ * E0（手动记忆）：用户在记忆库面板里手动维护的记忆条目，每次对话注入 system prompt。
+ * P1（自动积累）：对话中自动沉淀「关于用户的事」，三层结构：
+ *   - L0 画像：用户稳定身份（称呼/职业/长期兴趣/语言/备注），白名单字段、门槛高
+ *   - L1 近况：近期目标 / 近期偏好 / 当前项目，随时被更新替换
+ *   - L2 片段：具体事件、经历、局部偏好、情绪背景，量大走 BM25 检索按需注入
+ *   自动写入由 memory-scheduler 按轮次触发 judge 提取（见 memory-judge.ts / memory-scheduler.ts）。
  *
- * 数据仅保存在本地 userData/memory.json（与 config.json 同一目录），
- * 不经过任何网络；格式：
- *   { entries: [{ id, text, createdAt, updatedAt }] }
+ * 数据保存在本地 userData/memory.json（schemaVersion 2）：
+ *   { schemaVersion, l0, l1, l2, entries, conflictLogs, reflectionLogs }
+ * 旧版 { entries } 首次读取时自动迁移（备份原文件），手动记忆原样保留。
  */
 
 export interface MemoryEntry {
@@ -36,26 +39,13 @@ export function memoryFilePath(): string {
 }
 
 export function loadMemory(): MemoryStore {
-  const p = memoryFilePath()
-  try {
-    if (!existsSync(p)) return { entries: [] }
-    const raw = JSON.parse(readFileSync(p, 'utf-8')) as Partial<MemoryStore>
-    if (!Array.isArray(raw.entries)) return { entries: [] }
-    return { entries: raw.entries as MemoryEntry[] }
-  } catch {
-    return { entries: [] }
-  }
+  return { entries: loadMemoryV2().entries }
 }
 
 function saveMemory(store: MemoryStore): void {
-  const p = memoryFilePath()
-  try {
-    mkdirSync(dirname(p), { recursive: true })
-    // 无 BOM、紧凑 JSON，与 data.json 的写入规范保持一致
-    writeFileSync(p, JSON.stringify(store), 'utf-8')
-  } catch (e) {
-    console.error('[memory] 写入失败:', (e as Error)?.message)
-  }
+  const full = loadMemoryV2()
+  full.entries = store.entries
+  saveMemoryV2(full)
 }
 
 export function listMemory(): MemoryEntry[] {
@@ -116,5 +106,286 @@ export function renderMemoryBlock(): string {
     '用法：这些是你在过往陪伴中记住的碎片。当话题相关时可以自然提到，帮助延续默契；',
     '但不要整段复述，也不要在不相关的时候主动罗列，更不要把记忆内容当作用户当前说的话。',
     '如果用户这次说的与记忆冲突，以用户这次说的为准。'
+  ].join('\n')
+}
+
+/* ------------------------------------------------------------------
+   P1：记忆自动积累（schema v2）
+   ------------------------------------------------------------------ */
+
+export const MEMORY_SCHEMA_VERSION = 2
+
+export type L2Status = 'active' | 'aging' | 'archived' | 'superseded' | 'merged'
+
+export interface MemoryL0 {
+  preferredName: string
+  occupation: string
+  longTermInterests: string
+  language: string
+  permanentNote: string
+  /** true 时锁定，禁止自动写入 */
+  isPinned: boolean
+  updatedAt: number
+}
+
+export interface MemoryL1 {
+  recentGoals: string
+  recentPreferences: string
+  currentProject: string
+  /** 累计对话轮数（调度计数用，跨会话累积） */
+  roundCount: number
+}
+
+export interface MemoryL2 {
+  id: string
+  /** L2 精炼标题（≤20 字，仅中文/字母/数字/_/-），作检索块名 */
+  slug?: string
+  content: string
+  /** 原文对话片段（≤500 字） */
+  sourceQuote?: string
+  /** 用户原话短引文 */
+  triggerText?: string
+  sourceConversationId?: string
+  createdAt: number
+  /** 召回权重：≥30 active / ≥10 aging / <10 archived */
+  weight: number
+  status: L2Status
+  /** true = 压缩生成的总结条目（M2 用） */
+  isSummary?: boolean
+  /** 冲突的另一条 l2 id（M2 用） */
+  conflictWith: string[]
+  /** 冲突证据原文片段 */
+  evidenceSnippet?: string
+}
+
+export interface MemoryStoreV2 extends MemoryStore {
+  schemaVersion: number
+  l0: MemoryL0
+  l1: MemoryL1
+  l2: MemoryL2[]
+  conflictLogs: unknown[]
+  reflectionLogs: { id: string; createdAt: number; type: string; summary: string; details?: string }[]
+}
+
+/** L0 字段白名单（照 Cyrene L0_FIELD_DESCRIPTIONS 的精简版） */
+export const L0_FIELDS = ['preferredName', 'occupation', 'longTermInterests', 'language', 'permanentNote'] as const
+/** L1 字段白名单 */
+export const L1_FIELDS = ['recentGoals', 'recentPreferences', 'currentProject'] as const
+
+/** L2 条数上限：超出按权重归档最旧（仍在文件里，但不再参与检索） */
+const MAX_L2 = 500
+
+function createDefaultV2(): MemoryStoreV2 {
+  return {
+    schemaVersion: MEMORY_SCHEMA_VERSION,
+    l0: { preferredName: '', occupation: '', longTermInterests: '', language: '', permanentNote: '', isPinned: false, updatedAt: 0 },
+    l1: { recentGoals: '', recentPreferences: '', currentProject: '', roundCount: 0 },
+    l2: [],
+    entries: [],
+    conflictLogs: [],
+    reflectionLogs: []
+  }
+}
+
+function isValidL2(m: unknown): m is MemoryL2 {
+  if (!m || typeof m !== 'object') return false
+  const x = m as Partial<MemoryL2>
+  return typeof x.id === 'string' && typeof x.content === 'string' && x.content.trim().length > 0
+}
+
+function isValidL0(m: unknown): m is MemoryL0 {
+  if (!m || typeof m !== 'object') return false
+  const x = m as Partial<MemoryL0>
+  return (
+    typeof x.preferredName === 'string' &&
+    typeof x.occupation === 'string' &&
+    typeof x.longTermInterests === 'string' &&
+    typeof x.language === 'string' &&
+    typeof x.permanentNote === 'string'
+  )
+}
+
+/** 旧版 { entries } → v2（备份原文件后写回，entries 原样保留） */
+function migrateV1(raw: Partial<MemoryStoreV2>): MemoryStoreV2 {
+  const v2 = createDefaultV2()
+  v2.entries = Array.isArray(raw.entries)
+    ? raw.entries.filter((e): e is MemoryEntry => Boolean(e && typeof e.id === 'string' && typeof e.text === 'string'))
+    : []
+  try {
+    const p = memoryFilePath()
+    if (existsSync(p)) {
+      const backup = `${p}.bak-v1-${Date.now()}`
+      copyFileSync(p, backup)
+      console.log('[memory] schema v1 → v2 迁移，已备份:', backup)
+    }
+  } catch (e) {
+    console.warn('[memory] 迁移备份失败:', (e as Error)?.message)
+  }
+  saveMemoryV2(v2)
+  return v2
+}
+
+export function loadMemoryV2(): MemoryStoreV2 {
+  const p = memoryFilePath()
+  try {
+    if (!existsSync(p)) return createDefaultV2()
+    const raw = JSON.parse(readFileSync(p, 'utf-8')) as Partial<MemoryStoreV2>
+    if (raw.schemaVersion !== MEMORY_SCHEMA_VERSION) return migrateV1(raw)
+    const def = createDefaultV2()
+    return {
+      schemaVersion: MEMORY_SCHEMA_VERSION,
+      l0: isValidL0(raw.l0) ? { ...def.l0, ...raw.l0 } : def.l0,
+      l1: raw.l1 && typeof raw.l1 === 'object' ? { ...def.l1, ...(raw.l1 as Partial<MemoryL1>) } : def.l1,
+      l2: Array.isArray(raw.l2) ? raw.l2.filter(isValidL2) : [],
+      entries: Array.isArray(raw.entries)
+        ? raw.entries.filter((e): e is MemoryEntry => Boolean(e && typeof e.id === 'string' && typeof e.text === 'string'))
+        : [],
+      conflictLogs: Array.isArray(raw.conflictLogs) ? raw.conflictLogs : [],
+      reflectionLogs: Array.isArray(raw.reflectionLogs) ? raw.reflectionLogs : []
+    }
+  } catch {
+    return createDefaultV2()
+  }
+}
+
+function saveMemoryV2(store: MemoryStoreV2): void {
+  const p = memoryFilePath()
+  try {
+    mkdirSync(dirname(p), { recursive: true })
+    // 无 BOM、紧凑 JSON，与 data.json 的写入规范保持一致
+    writeFileSync(p, JSON.stringify(store), 'utf-8')
+  } catch (e) {
+    console.error('[memory] 写入失败:', (e as Error)?.message)
+  }
+}
+
+/** L0：读取画像 */
+export function getL0(): MemoryL0 {
+  return loadMemoryV2().l0
+}
+
+/** L0：更新单个字段（自动写入门槛由调用方校验；空值忽略） */
+export function upsertL0Field(field: (typeof L0_FIELDS)[number], value: string): void {
+  const st = loadMemoryV2()
+  const clean = (value ?? '').trim().slice(0, 200)
+  if (!clean) return
+  ;(st.l0 as unknown as Record<string, unknown>)[field] = clean
+  st.l0.updatedAt = Date.now()
+  saveMemoryV2(st)
+}
+
+/** L1：读取近况 */
+export function getL1(): MemoryL1 {
+  return loadMemoryV2().l1
+}
+
+/** L1：覆盖单个字段（空值忽略） */
+export function replaceL1Field(field: (typeof L1_FIELDS)[number], value: string): void {
+  const st = loadMemoryV2()
+  const clean = (value ?? '').trim().slice(0, 200)
+  if (!clean) return
+  ;(st.l1 as unknown as Record<string, unknown>)[field] = clean
+  saveMemoryV2(st)
+}
+
+/** L1：累计轮数 +1，返回新值（调度计数用） */
+export function bumpRoundCount(): number {
+  const st = loadMemoryV2()
+  const next = Number(st.l1.roundCount) + 1
+  st.l1.roundCount = next
+  saveMemoryV2(st)
+  return next
+}
+
+/** L2：全部片段（含归档；检索方自行过滤 status） */
+export function getAutoL2(): MemoryL2[] {
+  return loadMemoryV2().l2
+}
+
+/** L2：新增一条自动记忆（初始 weight=30 active，超出上限按权重归档最旧） */
+export function addL2Memory(input: {
+  content: string
+  slug?: string
+  sourceQuote?: string
+  triggerText?: string
+  sourceConversationId?: string
+}): MemoryL2 {
+  const st = loadMemoryV2()
+  const content = (input.content ?? '').trim().slice(0, 500)
+  if (!content) throw new Error('记忆内容不能为空。')
+  const mem: MemoryL2 = {
+    id: `l2_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    content,
+    createdAt: Date.now(),
+    weight: 30,
+    status: 'active',
+    conflictWith: []
+  }
+  if (input.slug && typeof input.slug === 'string') mem.slug = input.slug.trim().slice(0, 20)
+  if (input.sourceQuote && typeof input.sourceQuote === 'string') mem.sourceQuote = input.sourceQuote.trim().slice(0, 500)
+  if (input.triggerText && typeof input.triggerText === 'string') mem.triggerText = input.triggerText.trim().slice(0, 120)
+  if (input.sourceConversationId && typeof input.sourceConversationId === 'string') mem.sourceConversationId = input.sourceConversationId
+  st.l2.push(mem)
+  if (st.l2.length > MAX_L2) {
+    // 按 weight 降序（同权重新者优先保留），超出上限的归档
+    const sorted = st.l2
+      .map((m, i) => ({ m, i }))
+      .sort((a, b) => b.m.weight - a.m.weight || b.m.createdAt - a.m.createdAt || a.i - b.i)
+    for (const { m } of sorted.slice(MAX_L2)) {
+      m.status = 'archived'
+    }
+  }
+  saveMemoryV2(st)
+  return mem
+}
+
+/** L2：删除一条（返回是否真的删掉） */
+export function deleteL2Memory(id: string): boolean {
+  const st = loadMemoryV2()
+  const before = st.l2.length
+  st.l2 = st.l2.filter((m) => m.id !== id)
+  if (st.l2.length === before) return false
+  saveMemoryV2(st)
+  return true
+}
+
+/** L2：追加回顾/压缩日志（上限 50 条） */
+export function appendReflectionLog(entry: { type: string; summary: string; details?: string }): void {
+  const st = loadMemoryV2()
+  if (!Array.isArray(st.reflectionLogs)) st.reflectionLogs = []
+  st.reflectionLogs.push({ id: `ref_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, createdAt: Date.now(), ...entry })
+  if (st.reflectionLogs.length > 50) st.reflectionLogs = st.reflectionLogs.slice(-50)
+  saveMemoryV2(st)
+}
+
+/**
+ * 渲染自动积累的画像/近况块（L0 + L1，每字段 ≤200 字，固定小体积）。
+ * 空返回空串（不占 token）。L2 片段不进全量，走 BM25 检索按需注入（见 rag.ts）。
+ * 措辞沿用 E0 约束：提到但不复述、不主动罗列、与用户当次说法冲突以用户为准。
+ */
+export function renderMemoryAutoBlock(): string {
+  const { l0, l1 } = loadMemoryV2()
+  const fields: Array<[string, string]> = [
+    ['称呼', l0.preferredName],
+    ['职业', l0.occupation],
+    ['长期兴趣', l0.longTermInterests],
+    ['常用语言', l0.language],
+    ['备注', l0.permanentNote],
+    ['最近目标', l1.recentGoals],
+    ['近期偏好', l1.recentPreferences],
+    ['当前项目', l1.currentProject]
+  ]
+  const lines: string[] = []
+  for (const [k, v] of fields) {
+    const clean = (v ?? '').trim().slice(0, 200)
+    if (clean) lines.push(`${k}：${clean}`)
+  }
+  if (lines.length === 0) return ''
+  return [
+    '# 你记得的关于用户（自动积累画像与近况）',
+    ...lines,
+    '',
+    '用法：这些是陪伴中自动积累的关于用户的稳定信息与近期状态。话题相关时自然引用；',
+    '不确定或与用户这次说的冲突时，以用户这次说的为准。不要整段复述，也不要主动罗列。'
   ].join('\n')
 }

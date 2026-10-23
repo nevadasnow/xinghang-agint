@@ -322,6 +322,8 @@ export interface LlmConfig {
   globalShortcut: string
   /** 当前 Agent 角色：shorekeeper=守岸人 / mornye=莫宁 / kindmita=善良米塔 / silverwolf=银狼（决定主进程人设 soul） */
   agentRole: 'shorekeeper' | 'mornye' | 'kindmita' | 'silverwolf'
+  /** P1 记忆自动积累总开关（默认开；关闭后一切自动写入停止，手动记忆不受影响） */
+  memoryAutoEnabled: boolean
 }
 
 export interface ConfigInfo {
@@ -396,6 +398,8 @@ export interface ConfigInfo {
   globalShortcutEnabled: boolean
   /** F5：快捷键组合 */
   globalShortcut: string
+  /** P1 记忆自动积累总开关（与 LlmConfig.memoryAutoEnabled 同源） */
+  memoryAutoEnabled: boolean
 }
 
 /** 工具定义（参照 Shorekeeper tool-registry 的注册字段） */
