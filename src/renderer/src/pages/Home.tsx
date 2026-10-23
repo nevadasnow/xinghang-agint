@@ -193,26 +193,26 @@ function Home({ onStart, onAsk, config, onOpenSettings, onOpenProfile, onTasks, 
           )
         ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "cols", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "col", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "card hero-card", children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "hero-bg", style: { backgroundImage: `url(${getEffectiveAgentHero(role.id)})` }, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "hero-veil", "aria-hidden": "true" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "hero-content", children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsx("img", { className: "hero-avatar", src: getEffectiveAgentAvatar(role.id), alt: role.name, draggable: false }),
-                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "hero-text", children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "card-h hero-card-h", children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "hero-name", children: role.name }),
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "card-x", children: role.location })
-                  ] }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "hero-greet", children: greet[0] }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "hero-greet dim", children: greet[1] }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "hero-tags", children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tag on-img", children: "心境 · 平静" }),
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tag on-img", children: "记忆 12 条 · 示意" })
-                  ] })
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "card hero-card", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "hero-bg", style: { backgroundImage: `url(${getEffectiveAgentHero(role.id)})` }, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "hero-veil", "aria-hidden": "true" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "hero-content", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("img", { className: "hero-avatar", src: getEffectiveAgentAvatar(role.id), alt: role.name, draggable: false }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "hero-text", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "card-h hero-card-h", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "hero-name", children: role.name }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "card-x", children: role.location })
+                ] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "hero-greet", children: greet[0] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "hero-greet dim", children: greet[1] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "hero-tags", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tag on-img", children: "心境 · 平静" }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tag on-img", children: "记忆 12 条 · 示意" })
                 ] })
               ] })
-            ] }),
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "col", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "card grow", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "card-h", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "card-t", children: "今日提醒" }),

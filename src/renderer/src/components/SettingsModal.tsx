@@ -605,6 +605,8 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   const [timeoutSec, setTimeoutSec] = useState(120)
   const [maxRetries, setMaxRetries] = useState(3)
   const [ctxTokens, setCtxTokens] = useState(131072)
+  const [maxTokens, setMaxTokens] = useState(4096)
+  const [temperature, setTemperature] = useState(0.7)
 
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
@@ -789,6 +791,8 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
     setTimeoutSec(current?.timeoutSec ?? 120)
     setMaxRetries(current?.maxRetries ?? 3)
     setCtxTokens(current?.contextWindowTokens ?? 131072)
+    setMaxTokens(typeof current?.maxTokens === 'number' ? current.maxTokens : 4096)
+    setTemperature(typeof current?.temperature === 'number' ? current.temperature : 0.7)
     setMsg('')
     setAdvancedOpen(false)
     setModelOptions([])
@@ -1023,7 +1027,9 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
         defaultProfileId,
         timeoutSec,
         maxRetries,
-        contextWindowTokens: ctxTokens
+        contextWindowTokens: ctxTokens,
+        maxTokens,
+        temperature
       }
       const info = await window.shorekeeper.saveConfig(cfg)
       onSaved(info)
@@ -1058,7 +1064,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   if (!open) return null
 
   return (
-    <div className="modal-mask" onClick={onClose}>
+    <div className="settings-page">
       <div className="modal settings-modal settings-full panel" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <button className="btn-back" onClick={onClose} aria-label="返回">
@@ -1371,6 +1377,14 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                     <label className="field">
                       <span>上下文窗口（tokens）</span>
                       <input type="number" min={4096} value={ctxTokens} onChange={(e) => setCtxTokens(Number(e.target.value) || 131072)} />
+                    </label>
+                    <label className="field">
+                      <span>最大回复 Token 数（0=不限制）</span>
+                      <input type="number" min={0} step={128} value={maxTokens} onChange={(e) => setMaxTokens(Math.max(0, Number(e.target.value) || 0))} />
+                    </label>
+                    <label className="field">
+                      <span>温度（0–2，越高越发散）</span>
+                      <input type="number" min={0} max={2} step={0.1} value={temperature} onChange={(e) => setTemperature(Math.min(2, Math.max(0, Number(e.target.value) || 0)))} />
                     </label>
                   </div>
                 )}

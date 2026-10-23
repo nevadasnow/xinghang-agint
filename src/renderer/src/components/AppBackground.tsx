@@ -38,6 +38,8 @@ export function AppBgLayer() {
           muted
           loop
           playsInline
+          preload="auto"
+          disablePictureInPicture
           style={{ objectFit: bg.fit === 'stretch' ? undefined : bg.fit, opacity: bg.opacity / 100, filter: bg.blur > 0 ? `blur(${bg.blur}px)` : undefined }}
         />
       ) : (

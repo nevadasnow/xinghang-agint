@@ -17,14 +17,15 @@ import { musicStore } from './state/musicStore'
 import { AppBgLayer, SplashOverlay } from './components/AppBackground'
 import CloseAskModal from './components/CloseAskModal'
 
-type Page = 'home' | 'chat' | 'tasks' | 'agent' | 'docs' | 'memory'
+type Page = 'home' | 'chat' | 'tasks' | 'agent' | 'docs' | 'memory' | 'settings'
 
 export default function App() {
   const [page, setPage] = useState<Page>('home')
   const [mode, setMode] = useState<AgentMode>('chat')
   /** 模型配置提升到 App：标题栏胶囊与页面（首页/对话页）共用同一份，避免模型名显示不同步 */
   const [config, setConfig] = useState<ConfigInfo | null>(null)
-  const [showSettings, setShowSettings] = useState(false)
+  /** 设置改为页面切换（不再是置顶浮层）：记录打开设置前所在页面，关闭时返回 */
+  const [settingsFrom, setSettingsFrom] = useState<Page>('home')
   const [showProfile, setShowProfile] = useState(false)
   /** 首页聊天框携带的初始消息：切到对话页后自动新建会话并发送 */
   const [bootPrompt, setBootPrompt] = useState<string | null>(null)
@@ -83,6 +84,12 @@ export default function App() {
     setPage('tasks')
   }
 
+  /** 打开设置：整体切换到设置页面，记住来源页以便返回 */
+  function openSettings() {
+    setSettingsFrom(page)
+    setPage('settings')
+  }
+
   /** 命令面板跳转：newSession=true 时切到对话页并新建会话 */
   function runCommand(pg: Page, newSession = false) {
     setCmdOpen(false)
@@ -108,7 +115,7 @@ export default function App() {
       <TitleBar
         config={config}
         onConfigChange={setConfig}
-        onOpenSettings={() => setShowSettings(true)}
+        onOpenSettings={openSettings}
         onMinimize={() => void window.shorekeeper.windowMinimize()}
         onToggleMaximize={() => void window.shorekeeper.windowToggleMaximize()}
         onClose={() => void window.shorekeeper.windowClose()}
@@ -120,7 +127,7 @@ export default function App() {
             onStart={start}
             onAsk={ask}
             config={config}
-            onOpenSettings={() => setShowSettings(true)}
+            onOpenSettings={openSettings}
             onOpenProfile={() => setShowProfile(true)}
             onTasks={openTasks}
             onAgent={() => setPage('agent')}
@@ -132,7 +139,7 @@ export default function App() {
           <Tasks
             onHome={() => setPage('home')}
             onChat={() => start('chat')}
-            onOpenSettings={() => setShowSettings(true)}
+            onOpenSettings={openSettings}
             onOpenProfile={() => setShowProfile(true)}
             onAgent={() => setPage('agent')}
             onDocs={() => setPage('docs')}
@@ -144,7 +151,7 @@ export default function App() {
             onHome={() => setPage('home')}
             onChat={() => start('chat')}
             onTasks={openTasks}
-            onOpenSettings={() => setShowSettings(true)}
+            onOpenSettings={openSettings}
             onOpenProfile={() => setShowProfile(true)}
             onDocs={() => setPage('docs')}
             onMemory={() => setPage('memory')}
@@ -155,7 +162,7 @@ export default function App() {
             onHome={() => setPage('home')}
             onChat={() => start('chat')}
             onTasks={openTasks}
-            onOpenSettings={() => setShowSettings(true)}
+            onOpenSettings={openSettings}
             onOpenProfile={() => setShowProfile(true)}
             onAgent={() => setPage('agent')}
             onMemory={() => setPage('memory')}
@@ -166,11 +173,18 @@ export default function App() {
             onHome={() => setPage('home')}
             onChat={() => start('chat')}
             onTasks={openTasks}
-            onOpenSettings={() => setShowSettings(true)}
+            onOpenSettings={openSettings}
             onOpenProfile={() => setShowProfile(true)}
             onAgent={() => setPage('agent')}
             onDocs={() => setPage('docs')}
             onCommand={() => setCmdOpen(true)}
+          />
+        ) : page === 'settings' ? (
+          <SettingsModal
+            open
+            current={config}
+            onClose={() => setPage(settingsFrom)}
+            onSaved={setConfig}
           />
         ) : (
           <Chat
@@ -178,7 +192,7 @@ export default function App() {
             onChangeMode={setMode}
             onHome={() => setPage('home')}
             config={config}
-            onOpenSettings={() => setShowSettings(true)}
+            onOpenSettings={openSettings}
             onOpenProfile={() => setShowProfile(true)}
             bootPrompt={bootPrompt ?? undefined}
             onBootPromptConsumed={() => setBootPrompt(null)}
@@ -192,21 +206,15 @@ export default function App() {
         )}
       </div>
 
-      {/* 设置弹窗提到 App：标题栏「打开模型设置」与页面内入口共用同一个实例 */}
+      {/* 用户信息弹窗；设置已是页面切换（app-body 内渲染），不再作为置顶浮层 */}
       <UserProfileModal open={showProfile} onClose={() => setShowProfile(false)} />
-      <SettingsModal
-        open={showSettings}
-        current={config}
-        onClose={() => setShowSettings(false)}
-        onSaved={setConfig}
-      />
       <CommandMenu
         open={cmdOpen}
         onClose={() => setCmdOpen(false)}
         onNavigate={runCommand}
         onOpenSettings={() => {
           setCmdOpen(false)
-          setShowSettings(true)
+          openSettings()
         }}
       />
     </div>

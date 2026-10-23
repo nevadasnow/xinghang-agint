@@ -393,8 +393,9 @@ export async function chatCompletionStream(
           model: cfg.model.trim(),
           messages: msgs,
           stream: true,
-          temperature: 0.7
+          temperature: typeof cfg.temperature === 'number' ? cfg.temperature : 0.7
         }
+        if (typeof cfg.maxTokens === 'number' && cfg.maxTokens > 0) body.max_tokens = cfg.maxTokens
         if (useTools && options?.tools) {
           body.tools = options.tools.map((t) => ({
             type: 'function',

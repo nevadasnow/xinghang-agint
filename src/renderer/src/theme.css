@@ -18,12 +18,12 @@
   --bg: #eaf2fb;
   --bg-deep: var(--bg);
   --bg-mid: #e4effa;
-  --card: rgba(255, 255, 255, 0.82);
+  --card: color-mix(in srgb, var(--bg-mid) 82%, transparent);
   --card-solid: #ffffff;
   --bg-panel: var(--card);
   --bg-panel-solid: var(--card-solid);
-  --bg-input: rgba(255, 255, 255, 0.86);
-  --bg-elevated: rgba(255, 255, 255, 0.72);
+  --bg-input: color-mix(in srgb, var(--bg-mid) 86%, transparent);
+  --bg-elevated: color-mix(in srgb, var(--bg-mid) 72%, transparent);
   --stroke: rgba(90, 140, 190, 0.22);
   --stroke-strong: rgba(90, 140, 190, 0.4);
 
@@ -285,7 +285,7 @@ button {
   padding: 0 12px;
   border-radius: var(--r-pill);
   border: 1px solid var(--stroke);
-  background: rgba(255, 255, 255, 0.72);
+  background: color-mix(in srgb, var(--bg-mid) 72%, transparent);
   color: var(--text-1);
   font-family: inherit;
   font-size: 12.5px;
@@ -786,12 +786,12 @@ html[data-theme='light'] {
   --bg: #ffffff;
   --bg-deep: #fbfdff;
   --bg-mid: #f2f6fb;
-  --card: rgba(255, 255, 255, 0.96);
+  --card: color-mix(in srgb, var(--bg-mid) 94%, transparent);
   --card-solid: #ffffff;
   --bg-panel: var(--card);
   --bg-panel-solid: var(--card-solid);
-  --bg-input: #ffffff;
-  --bg-elevated: rgba(255, 255, 255, 0.94);
+  --bg-input: color-mix(in srgb, var(--bg-mid) 92%, transparent);
+  --bg-elevated: color-mix(in srgb, var(--bg-mid) 90%, transparent);
   --stroke: rgba(112, 145, 185, 0.2);
   --stroke-strong: rgba(112, 145, 185, 0.42);
   --text-1: #1b2f46;
@@ -908,12 +908,12 @@ html[data-theme='sakura'] {
   --bg: #fffafb;
   --bg-deep: #fdf5f7;
   --bg-mid: #faedf1;
-  --card: rgba(255, 255, 255, 0.96);
+  --card: color-mix(in srgb, var(--bg-mid) 94%, transparent);
   --card-solid: #ffffff;
   --bg-panel: var(--card);
   --bg-panel-solid: var(--card-solid);
-  --bg-input: #ffffff;
-  --bg-elevated: rgba(255, 255, 255, 0.94);
+  --bg-input: color-mix(in srgb, var(--bg-mid) 92%, transparent);
+  --bg-elevated: color-mix(in srgb, var(--bg-mid) 90%, transparent);
   --stroke: rgba(190, 130, 150, 0.22);
   --stroke-strong: rgba(190, 130, 150, 0.44);
   --text-1: #45262f;
@@ -945,12 +945,12 @@ html[data-theme='bamboo'] {
   --bg: #f8fbf8;
   --bg-deep: #f2f8f3;
   --bg-mid: #e9f4ec;
-  --card: rgba(255, 255, 255, 0.96);
+  --card: color-mix(in srgb, var(--bg-mid) 94%, transparent);
   --card-solid: #ffffff;
   --bg-panel: var(--card);
   --bg-panel-solid: var(--card-solid);
-  --bg-input: #ffffff;
-  --bg-elevated: rgba(255, 255, 255, 0.94);
+  --bg-input: color-mix(in srgb, var(--bg-mid) 92%, transparent);
+  --bg-elevated: color-mix(in srgb, var(--bg-mid) 90%, transparent);
   --stroke: rgba(96, 150, 118, 0.22);
   --stroke-strong: rgba(96, 150, 118, 0.44);
   --text-1: #1f3a2c;
@@ -988,12 +988,12 @@ html[data-theme='mornye'] {
   --bg: #faf7ff;
   --bg-deep: #f4effe;
   --bg-mid: #ebe3fb;
-  --card: rgba(255, 255, 255, 0.96);
+  --card: color-mix(in srgb, var(--bg-mid) 94%, transparent);
   --card-solid: #ffffff;
   --bg-panel: var(--card);
   --bg-panel-solid: var(--card-solid);
-  --bg-input: #ffffff;
-  --bg-elevated: rgba(255, 255, 255, 0.94);
+  --bg-input: color-mix(in srgb, var(--bg-mid) 92%, transparent);
+  --bg-elevated: color-mix(in srgb, var(--bg-mid) 90%, transparent);
   --stroke: rgba(139, 108, 246, 0.22);
   --stroke-strong: rgba(139, 108, 246, 0.45);
   --text-1: #2a2148;
@@ -1589,6 +1589,15 @@ html[data-theme='dark'] .tools-tab.active {
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
 }
+/* 设置页面（切换式窗口）：主窗口内容区直接切换成设置页，无遮罩无浮层 */
+.settings-page {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .modal {
   width: 440px;
   max-width: calc(100vw - 48px);
@@ -1598,8 +1607,8 @@ html[data-theme='dark'] .tools-tab.active {
   padding: 22px 24px 20px;
 }
 .settings-full {
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   max-width: none;
   max-height: none;
   border-radius: 0;
@@ -1608,6 +1617,10 @@ html[data-theme='dark'] .tools-tab.active {
   padding: 22px 26px 66px;
   display: flex;
   flex-direction: column;
+  /* 面板背景全透明：自定义界面背景直接透出，不模糊 */
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .settings-full .modal-head {
   padding: 14px 26px;
@@ -1806,6 +1819,10 @@ html[data-theme='dark'] .tools-tab.active {
   inset: 0;
   width: 100%;
   height: 100%;
+  /* GPU 提升：全屏视频独立合成层，避免与上方 backdrop-filter 争抢主线程导致卡顿 */
+  will-change: transform;
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 .app-bg-veil {
   position: absolute;
@@ -2140,6 +2157,15 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
 }
+/* 设置页面（切换式窗口）：主窗口内容区直接切换成设置页，无遮罩无浮层 */
+.settings-page {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .modal {
   width: 440px;
   max-width: calc(100vw - 48px);
@@ -2149,8 +2175,8 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   padding: 22px 24px 20px;
 }
 .settings-full {
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   max-width: none;
   max-height: none;
   border-radius: 0;
@@ -2159,6 +2185,10 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   padding: 22px 26px 66px;
   display: flex;
   flex-direction: column;
+  /* 面板背景全透明：自定义界面背景直接透出，不模糊 */
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .settings-full .modal-head {
   padding: 14px 26px;
@@ -2357,6 +2387,10 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   inset: 0;
   width: 100%;
   height: 100%;
+  /* GPU 提升：全屏视频独立合成层，避免与上方 backdrop-filter 争抢主线程导致卡顿 */
+  will-change: transform;
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 .app-bg-veil {
   position: absolute;

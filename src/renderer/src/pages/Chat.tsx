@@ -130,6 +130,10 @@ function Chat({
   const emptyTok = () => ({ rounds: 0, steps: 0, totalTokens: 0, cacheHitTokens: 0, cacheMissTokens: 0, lastTokensPerSec: 0, lastPromptTokens: 0, lastAt: 0, byModel: {} });
   const [tokStat, setTokStat] = reactExports.useState(null);
   const tokStatRef = reactExports.useRef(null);
+  /** 最近一次 usage 事件的 token 消耗（写入该轮 assistant 消息，气泡右下角显示） */
+  const lastUsageRef = reactExports.useRef(null);
+  /** 哪条消息的「本轮用量」网格面板处于打开状态（null=全关） */
+  const [tokMsgOpen, setTokMsgOpen] = reactExports.useState(null);
   const org = useOrg();
   const [userProfile, setUserProfile2] = reactExports.useState(() => getUserProfile());
   const autoRead = useAutoRead();
@@ -438,6 +442,7 @@ function Chat({
         nextTok.byModel = bm;
         tokStatRef.current = nextTok;
         setTokStat(nextTok);
+        lastUsageRef.current = { total, prompt: promptN, completion: compN, cacheHit: hit, cacheMiss: miss, model: ev.model };
       } else if (ev.type === "done") {
         finishStreamRef.current(ev.content, ev.reasoning ?? "", ev.toolCalls ?? [], ev.stopped);
       } else if (ev.type === "error") {
@@ -512,6 +517,7 @@ function Chat({
     setCurrentId(s.id);
     setMessages(s.messages);
     setLiveCalls([]);
+    setTokMsgOpen(null);
     tokStatRef.current = s.tokenUsage ?? null;
     setTokStat(s.tokenUsage ?? null);
     onChangeMode(s.mode);
@@ -520,6 +526,7 @@ function Chat({
     setCurrentId(null);
     setMessages([]);
     setLiveCalls([]);
+    setTokMsgOpen(null);
     tokStatRef.current = null;
     setTokStat(null);
     setInput("");
@@ -673,6 +680,12 @@ function Chat({
     }
     typeOut(text, () => commitReply(assistant, false));
   }
+  function fmtTok(n) {
+    if (!n || n <= 0) return "0";
+    if (n >= 1000000) return (n / 1000000).toFixed(n >= 10000000 ? 0 : 1) + "M";
+    if (n >= 1000) return (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k";
+    return String(n);
+  }
   function renderTokBar(t) {
     if (!t) return null;
     const tot = t.totalTokens || 0;
@@ -706,6 +719,7 @@ function Chat({
     const assistant = { role: "assistant", content: aiContent, createdAt: Date.now() };
     if (reasoning) assistant.reasoning = reasoning;
     if (trace.length > 0) assistant.toolCalls = trace;
+    if (!errorMsg && lastUsageRef.current) assistant.tokenCost = lastUsageRef.current;
     if (trace.length > 0) {
       const failed = trace.filter((t2) => t2.state === "failed").length;
       if (failed > 0) toast.err(`本轮 ${trace.length} 次工具调用，其中 ${failed} 次失败`);
@@ -1421,6 +1435,7 @@ function Chat({
                       "div",
                       {
                         className: "bubble-wrap bubble-wrap-ai" + (isLastAi ? " is-last-ai" : ""),
+                        onMouseLeave: () => setTokMsgOpen((prev) => prev === i ? null : prev),
                         children: [
                           /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "bubble bubble-ai" + (search.stateOf(i).focused ? " search-hit" : search.stateOf(i).matched ? " search-match" : ""), children: /* @__PURE__ */ jsxRuntimeExports.jsx(Markdown, { content: m2.content, highlight: search.query.trim() || void 0 }) }),
                           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "bubble-foot", children: [
@@ -1448,8 +1463,23 @@ function Chat({
                               /* @__PURE__ */ jsxRuntimeExports.jsx("button", { title: "复制", "aria-label": "复制", onClick: () => copyMessage(m2.content), children: "⧉" }),
                               isLastAi && !sending && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { title: "重新生成", "aria-label": "重新生成", onClick: regenerate, children: "↻" })
                             ] }),
+                            m2.tokenCost && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "msg-tokens", onClick: () => setTokMsgOpen((prev) => prev === i ? null : i), children: [
+                              "▤ 用量" + fmtTok(m2.tokenCost.total) + " tok",
+                              tokMsgOpen === i && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tok-usage-pop", onClick: (e) => e.stopPropagation(), children: [
+                            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tok-usage-head", children: [
+                              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tok-usage-title", children: "本轮用量" }),
+                              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tok-usage-total", children: m2.tokenCost.total.toLocaleString() + " tok" })
+                            ] }),
+                            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tok-usage-row", children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tok-usage-k", children: "提供方/模型" }) }),
+                            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tok-usage-val", children: m2.tokenCost.model || "—" }),
+                            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tok-usage-row", children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tok-usage-k", children: "未缓存输入" }) }),
+                            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tok-usage-val", children: (m2.tokenCost.cacheMiss || m2.tokenCost.prompt || 0).toLocaleString() + " tok" }),
+                            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tok-usage-row", children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tok-usage-k", children: "输出" }) }),
+                            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tok-usage-val", children: (m2.tokenCost.completion || 0).toLocaleString() + " tok" })
+                            ] }),
+                            ] }),
                             m2.createdAt && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "msg-time", children: fmtTime2(m2.createdAt) })
-                          ] })
+                          ] }),
                         ]
                       }
                     )

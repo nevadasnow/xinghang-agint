@@ -8,17 +8,19 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  net,
   protocol,
   Tray,
   webContents,
 } from 'electron'
 import type { WebContents } from 'electron'
+import { pathToFileURL } from 'node:url'
 import { basename, join, resolve, sep } from 'path'
 import { existsSync } from 'node:fs'
 import { copyFile, readFile, stat, writeFile } from 'node:fs/promises'
 import { buildSystemPrompt, type AgentRoleId } from './prompts'
 import { getUsageStats, recordUsage, resetUsageStats } from './usage'
-import { ASSETS_DIR, CUSTOM_MEDIA_DIR, importMedia, listAssets, mimeOf, openAssetDirInShell } from './assets'
+import { ASSETS_DIR, CUSTOM_MEDIA_DIR, importMedia, listAssets, openAssetDirInShell } from './assets'
 import { approxTokens, relTimeLabel, trimHistory } from './history'
 import { renderProfileBlock, renderTaskBlock } from './facts'
 import { mimoProbe, probe, synthesize, synthesizeMiMo, ttsCacheClear, ttsCacheDeleteText, ttsCacheStats } from './tts'
@@ -205,7 +207,9 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   '.webm': 'audio/webm'
   }
   
-  /** skmedia://local/<名> 从素材库读文件；skmedia://ext/<名> 从自定义媒体目录读文件（防路径穿越） */
+  /** skmedia://local/<名> 从素材库读文件；skmedia://ext/<名> 从自定义媒体目录读文件（防路径穿越）
+   *  参照 0.22.0 的 appfile 实现：net.fetch 代理到 file:// 并透传请求头（含 Range），
+   *  视频 seek/循环走流式分段读取，不再每次整文件读入内存（避免大视频循环时卡顿） */
   function registerMediaProtocol(): void {
   protocol.handle('skmedia', async (request) => {
   try {
@@ -217,13 +221,10 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   if (file !== dir && !file.startsWith(dir + sep)) {
   return new Response('forbidden', { status: 403 })
   }
-  const data = await readFile(file)
-  const ext = (name.match(/\.[^.]+$/) || [''])[0].toLowerCase()
-  return new Response(data, {
-  headers: { 'content-type': mimeOf(ext) }
-  })
+  if (!existsSync(file)) return new Response('not found', { status: 404 })
+  return net.fetch(pathToFileURL(file).toString(), { headers: request.headers })
   } catch {
-  return new Response('not found', { status: 404 })
+  return new Response('bad request', { status: 400 })
   }
   })
   }
@@ -239,13 +240,10 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   if (file !== dir && !file.startsWith(dir + sep)) {
   return new Response('forbidden', { status: 403 })
   }
-  const data = await readFile(file)
-  const ext = (name.match(/\.[^.]+$/) || [''])[0].toLowerCase()
-  return new Response(data, {
-  headers: { 'content-type': MUSIC_MIME[ext] ?? 'application/octet-stream' }
-  })
+  if (!existsSync(file)) return new Response('not found', { status: 404 })
+  return net.fetch(pathToFileURL(file).toString(), { headers: request.headers })
   } catch {
-  return new Response('not found', { status: 404 })
+  return new Response('bad request', { status: 400 })
   }
   })
   }
@@ -496,6 +494,8 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   timeoutSec: cfg.timeoutSec,
   maxRetries: cfg.maxRetries,
   contextWindowTokens: cfg.contextWindowTokens,
+  maxTokens: cfg.maxTokens,
+  temperature: cfg.temperature,
   toolModeOverrides: cfg.toolModeOverrides,
   chatToolsEnabled: cfg.chatToolsEnabled,
   skillModeOverrides: cfg.skillModeOverrides,

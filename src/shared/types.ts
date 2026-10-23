@@ -141,6 +141,18 @@ export interface ChatMessage {
   attachments?: Array<{ name: string; size?: number }>
   /** 消息发送时间（毫秒时间戳；历史消息可能缺失） */
   createdAt?: number
+  /** 本条 assistant 回复消耗的 tokens（来自本轮模型 API 的 usage；仅展示，不参与回放） */
+  tokenCost?: {
+    total: number
+    prompt: number
+    completion: number
+    /** 缓存读取 tokens（DeepSeek/OpenRouter 等渠道返回） */
+    cacheHit?: number
+    /** 缓存未命中（未缓存输入）tokens */
+    cacheMiss?: number
+    /** 模型名（本轮用量面板的「提供方/模型」展示） */
+    model?: string
+  }
 }
 
 /** file:pickText 的返回：选中并读回文本 / 取消 / 失败 */
@@ -246,6 +258,10 @@ export interface LlmConfig {
   timeoutSec: number
   maxRetries: number
   contextWindowTokens: number
+  /** 单次回复最大 Token 数（max_tokens；0=不限制，沿用接口默认） */
+  maxTokens: number
+  /** 采样温度（0–2，默认 0.7） */
+  temperature: number
   schemaVersion: number
   /** 工具按模式显式开关：toolModeOverrides[toolId][mode] = true|false（参照 Shorekeeper 的 override 语义） */
   toolModeOverrides: Record<string, Record<ToolMode, boolean>>
@@ -320,6 +336,10 @@ export interface ConfigInfo {
   timeoutSec: number
   maxRetries: number
   contextWindowTokens: number
+  /** 单次回复最大 Token 数（max_tokens；0=不限制） */
+  maxTokens: number
+  /** 采样温度（0–2，默认 0.7） */
+  temperature: number
   toolModeOverrides: Record<string, Record<ToolMode, boolean>>
   chatToolsEnabled: boolean
   skillModeOverrides: Record<string, Record<ToolMode, boolean>>

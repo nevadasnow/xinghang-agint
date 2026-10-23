@@ -89,6 +89,8 @@ export const DEFAULT_CONFIG: LlmConfig = {
   timeoutSec: 120,
   maxRetries: 3,
   contextWindowTokens: 131072,
+  maxTokens: 4096,
+  temperature: 0.7,
   toolModeOverrides: {},
   chatToolsEnabled: false,
   skillModeOverrides: {},
@@ -195,6 +197,15 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
     typeof src.contextWindowTokens === 'number' && Number.isFinite(src.contextWindowTokens) && src.contextWindowTokens > 0
       ? Math.round(src.contextWindowTokens)
       : DEFAULT_CONFIG.contextWindowTokens
+  // 最大回复 Token 数 / 温度：数值校验，旧配置缺失时回落到默认
+  const maxTokens =
+    typeof src.maxTokens === 'number' && Number.isFinite(src.maxTokens) && src.maxTokens >= 0
+      ? Math.round(src.maxTokens)
+      : DEFAULT_CONFIG.maxTokens
+  const temperature =
+    typeof src.temperature === 'number' && Number.isFinite(src.temperature)
+      ? Math.min(2, Math.max(0, src.temperature))
+      : DEFAULT_CONFIG.temperature
 
   // 工具/技能按模式开关（参照 Shorekeeper normalizeGeneralSettings 的 toolModeOverrides/chatToolsEnabled）
   const toolModeOverrides: Record<string, Record<string, boolean>> = {}
@@ -233,6 +244,8 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
     timeoutSec,
     maxRetries,
     contextWindowTokens,
+    maxTokens,
+    temperature,
     toolModeOverrides,
     chatToolsEnabled: Boolean(src.chatToolsEnabled),
     skillModeOverrides,

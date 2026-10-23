@@ -138,10 +138,16 @@ export default function MusicCard() {
         >
           {mode === 'order' ? '顺序' : mode === 'single' ? '单曲' : '随机'}
         </button>
-        <button className="music-btn" type="button" onClick={() => setShowPlaylist(true)} disabled={!loaded} data-tip="歌单">
-          ▤
-        </button>
       </div>
+
+      <button
+        className="music-btn music-playlist"
+        type="button"
+        onClick={() => setShowPlaylist(true)}
+        disabled={!loaded}
+      >
+        ▤ 歌单
+      </button>
 
       <PlaylistModal open={showPlaylist} onClose={() => setShowPlaylist(false)} />
 
