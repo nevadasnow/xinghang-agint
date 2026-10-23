@@ -2,14 +2,19 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
 import { listMemory } from './memory'
+import { listSessions } from './store'
 
 /**
  * 轻量 RAG（本地检索增强，纯本地、无外部依赖）
  *
- * 职责：把「记忆库条目 + 上传文件内容」做成一个可检索的资料库，
+ * 职责：把「记忆库条目 + 上传文件内容 + 历史对话」做成一个可检索的资料库，
  * 每次对话按当前用户问题做 BM25 相关性检索，只把命中的片段注入
  * system prompt（见 renderRagBlock / index.ts 的 runChatStream），
  * 而不是像以前那样把全部记忆和全部文件全量塞进上下文。
+ *
+ * 历史对话（P0）：来自 store 的已保存会话，检索时排除当前会话（避免把
+ * 「刚说过的话」当回忆），带时间衰减（越旧权重越低），只索引最近
+ * MAX_HISTORY_DAYS 天的会话，避免索引无限膨胀。
  *
  * 人设提示词（prompts/* 的 soul/harness/identity/system/styles/worldbook）
  * 不经过检索，始终全量注入——角色扮演的根基不受任何影响。
@@ -18,19 +23,26 @@ import { listMemory } from './memory'
  */
 
 export interface RagDocBlock {
-  src: 'memory' | 'file'
+  src: 'memory' | 'file' | 'history'
   name: string
   text: string
 }
 
-/** 每个来源的 topK：记忆 5 条 + 文件 5 块，宁可少而准 */
+/** 每个来源的 topK：记忆 5 条 + 文件 5 块 + 历史 5 块，宁可少而准 */
 const MEM_K = 5
 const FILE_K = 5
+const HISTORY_K = 5
 /** 检索命中后单块注入上限（字符） */
 const BLOCK_INJECT_MAX = 240
 /** 文件切块目标长度（字符） */
 const CHUNK_TARGET = 200
 const CHUNK_OVERLAP = 40
+/** 历史会话只索引最近 90 天，避免索引无限膨胀 */
+const MAX_HISTORY_DAYS = 90
+/** 每个会话最多取最近 100 条消息进索引 */
+const MAX_MSGS_PER_SESSION = 100
+/** 时间衰减半衰期（天）：每过 14 天，历史命中得分衰减一半 */
+const DECAY_HALF_LIFE_DAYS = 14
 
 interface StoredDoc {
   name: string
@@ -174,11 +186,13 @@ function tokenize(text: string): string[] {
 // ---------- BM25 ----------
 
 interface BlockIndex {
-  src: 'memory' | 'file'
+  src: 'memory' | 'file' | 'history'
   name: string
   text: string
   terms: string[]
   len: number
+  /** 历史会话的时间衰减系数（0~1，越旧越小；记忆/文件为 1） */
+  decay: number
 }
 
 interface RerankIndex {
@@ -235,10 +249,16 @@ function topFor(blocks: BlockIndex[], queryTerms: string[], k: number, index: Re
 }
 
 /**
- * 检索：以用户最近一条消息为 query，分别对记忆条目和文件块做 BM25 打分，
- * 各自取 topK，合并返回（附来源标签）。
+ * 检索：以用户最近一条消息为 query，分别对记忆条目、文件块、历史对话做
+ * BM25 打分，各自取 topK，合并返回（附来源标签）。
+ * @param opts.excludeSessionId 排除的会话 id（当前会话），避免把刚说过的话当回忆
  */
-export function retrieveRelevant(query: string, memK = MEM_K, fileK = FILE_K): RagDocBlock[] {
+export function retrieveRelevant(
+  query: string,
+  memK = MEM_K,
+  fileK = FILE_K,
+  opts?: { excludeSessionId?: string; historyK?: number }
+): RagDocBlock[] {
   const q = (query ?? '').trim()
   if (!q) return []
   const qTerms = tokenize(q)
@@ -250,7 +270,7 @@ export function retrieveRelevant(query: string, memK = MEM_K, fileK = FILE_K): R
     .map((m) => {
       const text = m.text.trim()
       const terms = tokenize(text)
-      return { src: 'memory' as const, name: m.id, text, terms, len: terms.length }
+      return { src: 'memory' as const, name: m.id, text, terms, len: terms.length, decay: 1 }
     })
 
   // 文件：每个文件切块
@@ -258,16 +278,53 @@ export function retrieveRelevant(query: string, memK = MEM_K, fileK = FILE_K): R
   for (const d of loadDocs().docs) {
     for (const chunk of chunkText(d.content)) {
       const terms = tokenize(chunk)
-      fileBlocks.push({ src: 'file' as const, name: d.name, text: chunk, terms, len: terms.length })
+      fileBlocks.push({ src: 'file' as const, name: d.name, text: chunk, terms, len: terms.length, decay: 1 })
     }
   }
 
-  const pool = buildIndex([...memBlocks, ...fileBlocks])
+  // 历史对话：排除当前会话，仅索引最近 N 天；越旧得分衰减越低
+  const historyBlocks: BlockIndex[] = []
+  {
+    const now = Date.now()
+    const cutoff = now - MAX_HISTORY_DAYS * 86_400_000
+    const halfLife = DECAY_HALF_LIFE_DAYS * 86_400_000
+    const exclude = opts?.excludeSessionId
+    for (const s of listSessions()) {
+      if (exclude && s.id === exclude) continue
+      const updated = typeof s.updatedAt === 'number' ? s.updatedAt : now
+      if (updated < cutoff) continue
+      const decay = Math.pow(0.5, Math.max(0, now - updated) / halfLife)
+      const msgs = Array.isArray(s.messages) ? s.messages : []
+      const recent = msgs.length > MAX_MSGS_PER_SESSION ? msgs.slice(-MAX_MSGS_PER_SESSION) : msgs
+      for (const m of recent) {
+        if (m.role !== 'user' && m.role !== 'assistant') continue
+        const text = typeof m.content === 'string' ? m.content.trim() : ''
+        if (!text) continue
+        const terms = tokenize(text)
+        if (terms.length === 0) continue
+        historyBlocks.push({ src: 'history' as const, name: s.title || '历史会话', text, terms, len: terms.length, decay })
+      }
+    }
+  }
+
+  const pool = buildIndex([...memBlocks, ...fileBlocks, ...historyBlocks])
   const memHits = topFor(memBlocks, qTerms, memK, pool)
   const fileHits = topFor(fileBlocks, qTerms, fileK, pool)
+  // 历史命中：得分乘时间衰减后排序取 topK
+  const historyHits = historyBlocks
+    .map((b) => ({ b, s: scoreBlock(pool, b, qTerms) * b.decay }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s)
+    .slice(0, opts?.historyK ?? HISTORY_K)
+    .map((x) => x.b)
 
   // 记忆命中优先展示；文件块按相关度排序；均截断到注入上限
   const memOut = memHits.map((b) => ({
+    src: b.src,
+    name: b.name,
+    text: b.text.slice(0, BLOCK_INJECT_MAX)
+  }))
+  const historyOut = historyHits.map((b) => ({
     src: b.src,
     name: b.name,
     text: b.text.slice(0, BLOCK_INJECT_MAX)
@@ -277,17 +334,17 @@ export function retrieveRelevant(query: string, memK = MEM_K, fileK = FILE_K): R
     name: b.name,
     text: b.text.slice(0, BLOCK_INJECT_MAX)
   }))
-  return [...memOut, ...fileOut]
+  return [...memOut, ...historyOut, ...fileOut]
 }
 
 /** 渲染检索命中块：空命中返回空串（完全不占 token） */
-export function renderRagBlock(query: string): string {
-  const hits = retrieveRelevant(query)
+export function renderRagBlock(query: string, excludeSessionId?: string): string {
+  const hits = retrieveRelevant(query, MEM_K, FILE_K, { excludeSessionId })
   if (hits.length === 0) return ''
   const lines: string[] = ['# 相关资料（按当前话题从本地资料库检索命中）']
   for (let i = 0; i < hits.length; i++) {
     const h = hits[i]
-    const tag = h.src === 'memory' ? '记忆' : `文件《${h.name}》`
+    const tag = h.src === 'memory' ? '记忆' : h.src === 'history' ? `历史《${h.name}》` : `文件《${h.name}》`
     lines.push(`${i + 1}. [${tag}] ${h.text}`)
   }
   lines.push('')

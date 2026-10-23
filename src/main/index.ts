@@ -634,7 +634,7 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
     return null
   })()
   const lastUserText = lastUserMsg && typeof lastUserMsg.content === 'string' ? lastUserMsg.content.trim() : ''
-  const ragBlock = renderRagBlock(lastUserText)
+  const ragBlock = renderRagBlock(lastUserText, payload.sessionId)
   const attachNames = Array.isArray(lastUserMsg?.attachments) ? lastUserMsg.attachments.map((a) => a && a.name ? a.name : '').filter(Boolean) : []
   const memoryBlock = ragBlock || (attachNames.length > 0 ? renderFilesFull(attachNames) : '')
   if (memoryBlock) console.log(`[rag] query=${lastUserText.slice(0, 60)} hits=${(memoryBlock.match(/^\d+\./gm) || []).length}`)
