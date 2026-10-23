@@ -127,7 +127,7 @@ function userDataDir(): string {
   return app.getPath('userData')
 }
 
-function dataFilePath(): string {
+export function dataFilePath(): string {
   return join(userDataDir(), 'data.json')
 }
 

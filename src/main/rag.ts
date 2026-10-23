@@ -1,8 +1,8 @@
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import { statSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
 import { listMemory } from './memory'
-import { listSessions } from './store'
+import { dataFilePath, listSessions } from './store'
 
 /**
  * 轻量 RAG（本地检索增强，纯本地、无外部依赖）
@@ -193,6 +193,8 @@ interface BlockIndex {
   len: number
   /** 历史会话的时间衰减系数（0~1，越旧越小；记忆/文件为 1） */
   decay: number
+  /** 历史块的来源会话 id（用于按当前会话排除；记忆/文件为空） */
+  sessionId?: string
 }
 
 interface RerankIndex {
@@ -220,8 +222,7 @@ function buildIndex(blocks: BlockIndex[]): RerankIndex {
   return { docs: blocks, avgdl, df, n: blocks.length }
 }
 
-function idf(index: RerankIndex, term: string): number {
-  const df = index.df.get(term) ?? 0
+function idf(index: RerankIndex, term: string): number {  const df = index.df.get(term) ?? 0
   return Math.log(1 + (index.n - df + 0.5) / (df + 0.5))
 }
 
@@ -246,6 +247,41 @@ function topFor(blocks: BlockIndex[], queryTerms: string[], k: number, index: Re
     .sort((a, b) => b.s - a.s)
     .slice(0, k)
   return scored.map((x) => x.b)
+}
+
+/** 历史索引缓存：data.json 的 mtime 未变时复用（避免每轮全量 parse + tokenize） */
+let historyCache: { mtimeMs: number; blocks: BlockIndex[] } | null = null
+
+/** 构建历史对话索引块：全部会话（不含排除），带时间衰减；由 retrieveRelevant 按当前会话过滤 */
+function buildHistoryBlocks(): BlockIndex[] {
+  const blocks: BlockIndex[] = []
+  const now = Date.now()
+  const cutoff = now - MAX_HISTORY_DAYS * 86_400_000
+  const halfLife = DECAY_HALF_LIFE_DAYS * 86_400_000
+  for (const s of listSessions()) {
+    const updated = typeof s.updatedAt === 'number' ? s.updatedAt : now
+    if (updated < cutoff) continue
+    const decay = Math.pow(0.5, Math.max(0, now - updated) / halfLife)
+    const msgs = Array.isArray(s.messages) ? s.messages : []
+    const recent = msgs.length > MAX_MSGS_PER_SESSION ? msgs.slice(-MAX_MSGS_PER_SESSION) : msgs
+    for (const m of recent) {
+      if (m.role !== 'user' && m.role !== 'assistant') continue
+      const text = typeof m.content === 'string' ? m.content.trim() : ''
+      if (!text) continue
+      const terms = tokenize(text)
+      if (terms.length === 0) continue
+      blocks.push({
+        src: 'history' as const,
+        name: s.title || '历史会话',
+        text,
+        terms,
+        len: terms.length,
+        decay,
+        sessionId: s.id
+      })
+    }
+  }
+  return blocks
 }
 
 /**
@@ -282,30 +318,23 @@ export function retrieveRelevant(
     }
   }
 
-  // 历史对话：排除当前会话，仅索引最近 N 天；越旧得分衰减越低
-  const historyBlocks: BlockIndex[] = []
-  {
-    const now = Date.now()
-    const cutoff = now - MAX_HISTORY_DAYS * 86_400_000
-    const halfLife = DECAY_HALF_LIFE_DAYS * 86_400_000
-    const exclude = opts?.excludeSessionId
-    for (const s of listSessions()) {
-      if (exclude && s.id === exclude) continue
-      const updated = typeof s.updatedAt === 'number' ? s.updatedAt : now
-      if (updated < cutoff) continue
-      const decay = Math.pow(0.5, Math.max(0, now - updated) / halfLife)
-      const msgs = Array.isArray(s.messages) ? s.messages : []
-      const recent = msgs.length > MAX_MSGS_PER_SESSION ? msgs.slice(-MAX_MSGS_PER_SESSION) : msgs
-      for (const m of recent) {
-        if (m.role !== 'user' && m.role !== 'assistant') continue
-        const text = typeof m.content === 'string' ? m.content.trim() : ''
-        if (!text) continue
-        const terms = tokenize(text)
-        if (terms.length === 0) continue
-        historyBlocks.push({ src: 'history' as const, name: s.title || '历史会话', text, terms, len: terms.length, decay })
-      }
+  // 历史对话：按 data.json 的 mtime 缓存索引，文件没变就复用，
+  // 避免每轮全量 parse + tokenize 363 条消息
+  const historyBlocks = (() => {
+    let mtimeMs = 0
+    try {
+      mtimeMs = statSync(dataFilePath()).mtimeMs
+    } catch {
+      mtimeMs = 0
     }
-  }
+    if (!historyCache || historyCache.mtimeMs !== mtimeMs) {
+      historyCache = { mtimeMs, blocks: buildHistoryBlocks() }
+    }
+    const exclude = opts?.excludeSessionId
+    return exclude
+      ? historyCache.blocks.filter((b) => b.sessionId !== exclude)
+      : historyCache.blocks
+  })()
 
   const pool = buildIndex([...memBlocks, ...fileBlocks, ...historyBlocks])
   const memHits = topFor(memBlocks, qTerms, memK, pool)
