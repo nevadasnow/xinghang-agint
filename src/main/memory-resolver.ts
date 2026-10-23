@@ -1,5 +1,6 @@
 import { chatCompletion, isConfigured } from './llm'
-import { loadConfig } from './store'
+import { recordUsage } from './usage'
+import { resolveMemoryModelConfig } from './memory-judge'
 import {
   getAllConflictLogs,
   getL2ById,
@@ -73,7 +74,7 @@ function parseVerdict(text: string): ResolverVerdict | null {
 
 /** 逐条判定并落库；返回处理条数（无论成功与否，标记过的都不再重复处理） */
 async function resolveOne(log: ConflictLogEntry): Promise<void> {
-  const cfg = loadConfig()
+  const cfg = resolveMemoryModelConfig()
   const oldMem = getL2ById(log.oldL2Id)
   const newMem = getL2ById(log.newL2Id)
   if (!oldMem || !newMem) {
@@ -103,6 +104,7 @@ async function resolveOne(log: ConflictLogEntry): Promise<void> {
   for (let attempt = 0; attempt < 2 && !verdict; attempt++) {
     try {
       const resp = await chatCompletion(cfg, messages, 'chat', { maxToolRounds: 0 })
+      if (resp.usage) recordUsage(cfg.model, resp.usage, 'memory')
       verdict = parseVerdict(resp.content)
       if (!verdict && attempt === 0) {
         messages.push({
@@ -147,7 +149,7 @@ async function resolveOne(log: ConflictLogEntry): Promise<void> {
 
 /** 每 5 轮触发：处理全部 queued 冲突（按优先级 high > normal > idle，一次 ≤20 条） */
 export async function runResolverBatch(): Promise<number> {
-  const cfg = loadConfig()
+  const cfg = resolveMemoryModelConfig()
   if (!isConfigured(cfg)) return 0
   const queued = getAllConflictLogs()
     .filter((l) => l.status === 'queued')

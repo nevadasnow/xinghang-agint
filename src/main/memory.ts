@@ -492,6 +492,28 @@ export function appendReflectionLog(entry: { type: string; summary: string; deta
   saveMemoryV2(st)
 }
 
+/** 回顾/压缩日志：读取（新→旧） */
+export function getReflectionLogs(limit = 50): ReflectionLogEntry[] {
+  return loadMemoryV2()
+    .reflectionLogs.slice()
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, limit)
+}
+
+/** 清空全部自动记忆（l0/l1/l2 + 冲突/回顾日志；手动 entries 原样保留）。二次确认在 UI 层做。 */
+export function clearAutoMemory(): { ok: true; cleared: number } {
+  const st = loadMemoryV2()
+  const cleared = st.l2.length
+  st.l0 = createDefaultV2().l0
+  st.l1 = createDefaultV2().l1
+  st.l2 = []
+  st.conflictLogs = []
+  st.reflectionLogs = []
+  saveMemoryV2(st)
+  console.log(`[memory] 清空自动记忆：${cleared} 条 L2 与画像/近况/日志已重置`)
+  return { ok: true, cleared }
+}
+
 /**
  * 渲染自动积累的画像/近况块（L0 + L1，每字段 ≤200 字，固定小体积）。
  * 空返回空串（不占 token）。L2 片段不进全量，走 BM25 检索按需注入（见 rag.ts）。

@@ -707,6 +707,212 @@
   gap: 8px;
 }
 
+/* ---------- P1 自动记忆（记忆库页上方卡片） ---------- */
+.memory-auto-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.memory-auto-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-1);
+  letter-spacing: 0.02em;
+}
+.memory-auto-tag {
+  font-size: 11px;
+  color: var(--text-3);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--stroke);
+  background: var(--accent-soft, rgba(74, 156, 255, 0.1));
+}
+.memory-auto-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+@media (max-width: 640px) {
+  .memory-auto-facts {
+    grid-template-columns: 1fr;
+  }
+}
+.memory-auto-fact-card {
+  border: 1px solid var(--stroke);
+  border-radius: 11px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--bg-mid) 72%, transparent);
+}
+.memory-auto-fact-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+  margin-bottom: 8px;
+}
+.memory-auto-fact-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.memory-auto-fact-pill {
+  font-size: 12px;
+  color: var(--text-1);
+  line-height: 1.5;
+}
+.memory-auto-fact-pill b {
+  font-weight: 700;
+  color: var(--accent, #4a9cff);
+  margin-right: 3px;
+}
+.memory-auto-fact-round {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.memory-auto-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.memory-auto-item {
+  border: 1px solid var(--stroke);
+  border-radius: 11px;
+  padding: 10px 12px;
+  background: var(--card);
+}
+.memory-auto-item.has-conflict {
+  border-color: var(--danger-line, rgba(232, 112, 126, 0.5));
+}
+.memory-auto-item-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.memory-auto-item-slug {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent, #4a9cff);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft, rgba(74, 156, 255, 0.12));
+}
+.memory-auto-item-st {
+  font-size: 10.5px;
+  color: var(--text-3);
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--stroke);
+}
+.memory-auto-item-st.st-active {
+  color: var(--ok, #3dd68c);
+  border-color: rgba(61, 214, 140, 0.45);
+}
+.memory-auto-item-st.st-aging {
+  color: #c9a86a;
+  border-color: rgba(201, 168, 106, 0.45);
+}
+.memory-auto-item-st.st-archived {
+  color: var(--text-3);
+}
+.memory-auto-item-st.st-superseded {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.memory-auto-item-st.st-merged {
+  color: #8b7cf6;
+  border-color: rgba(139, 124, 246, 0.45);
+}
+.memory-auto-item-st.st-clarify {
+  color: var(--danger, #e8707e);
+  border-color: var(--danger-line, rgba(232, 112, 126, 0.5));
+}
+.memory-auto-item-summary,
+.memory-auto-item-conflict {
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.memory-auto-item-summary {
+  color: #8b7cf6;
+  border: 1px solid rgba(139, 124, 246, 0.45);
+}
+.memory-auto-item-conflict {
+  color: var(--danger, #e8707e);
+  border: 1px solid var(--danger-line, rgba(232, 112, 126, 0.5));
+}
+.memory-auto-item-content {
+  font-size: 13px;
+  color: var(--text-1);
+  line-height: 1.6;
+}
+.memory-auto-item-quote {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-3);
+  line-height: 1.5;
+  border-left: 2px solid var(--stroke);
+  padding-left: 8px;
+}
+.memory-auto-item-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.memory-auto-logs-toggle {
+  margin-top: 8px;
+  align-self: flex-start;
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent, #4a9cff);
+  cursor: pointer;
+}
+.memory-auto-logs-toggle:hover {
+  text-decoration: underline;
+}
+.memory-auto-logs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--stroke);
+  border-radius: 11px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--bg-mid) 60%, transparent);
+}
+.memory-auto-log {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.memory-auto-log-type {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--stroke);
+}
+.memory-auto-log-text {
+  flex: 1;
+  min-width: 0;
+}
+.memory-auto-log-time {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
 .agent-hero-ops {
   margin-left: auto;
   display: flex;

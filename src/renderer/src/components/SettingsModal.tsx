@@ -283,6 +283,15 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   const [scAccel, setScAccel] = useState(() => current?.globalShortcut ?? 'CommandOrControl+Shift+S')
   /** 全局快捷键是否真的注册上了（被别的程序占用时会失败，需要如实告知） */
   const [scRegistered, setScRegistered] = useState<boolean | null>(null)
+  /* ---------- P1 记忆自动积累 ---------- */
+  const [memoryAuto, setMemoryAuto] = useState(() => current?.memoryAutoEnabled !== false)
+  const [memoryInterval, setMemoryInterval] = useState(() => current?.memoryJudgeInterval === 12 || current?.memoryJudgeInterval === 24 ? current.memoryJudgeInterval : 6)
+  const [memoryBaseURL, setMemoryBaseURL] = useState(() => current?.memoryBaseURL ?? '')
+  const [memoryModel, setMemoryModel] = useState(() => current?.memoryModel ?? '')
+  /** 独立记忆模型 apiKey：不回显掩码；输入新 Key 才保存 */
+  const [memoryApiKeyDraft, setMemoryApiKeyDraft] = useState('')
+  const [memoryKeySet, setMemoryKeySet] = useState(() => Boolean(current?.memoryApiKey))
+  const [memoryMsg, setMemoryMsg] = useState('')
   /* ---------- E5 定时提醒 ---------- */
   const [reminders, setReminders] = useState<Reminder[]>([])
   const [remText, setRemText] = useState('')
@@ -571,6 +580,62 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
     setMsg(v ? '已设置开机自启' : '已取消开机自启')
   }
 
+  /* ---------- P1 记忆自动积累 ---------- */
+
+  /** 记忆自动积累总开关（即时保存） */
+  async function saveMemoryAuto(v: boolean): Promise<void> {
+    setMemoryAuto(v)
+    const next = await window.shorekeeper.saveConfig({ memoryAutoEnabled: v })
+    onSaved?.(next)
+    setMemoryMsg(v ? '记忆自动积累已开启' : '记忆自动积累已关闭（手动记忆不受影响）')
+  }
+
+  /** 提取频率（即时保存） */
+  async function saveMemoryInterval(v: 6 | 12 | 24): Promise<void> {
+    setMemoryInterval(v)
+    const next = await window.shorekeeper.saveConfig({ memoryJudgeInterval: v })
+    onSaved?.(next)
+    setMemoryMsg(`提取频率：每 ${v} 轮提取一次`)
+  }
+
+  /** 独立记忆模型：接口地址 / 模型名（blur 即时保存） */
+  async function saveMemoryBaseURL(v: string): Promise<void> {
+    const clean = v.trim()
+    setMemoryBaseURL(clean)
+    const next = await window.shorekeeper.saveConfig({ memoryBaseURL: clean })
+    onSaved?.(next)
+  }
+
+  async function saveMemoryModel(v: string): Promise<void> {
+    const clean = v.trim()
+    setMemoryModel(clean)
+    const next = await window.shorekeeper.saveConfig({ memoryModel: clean })
+    onSaved?.(next)
+  }
+
+  /** 独立记忆模型 apiKey：只在输入了新 Key 时保存（不回显掩码） */
+  async function saveMemoryApiKey(): Promise<void> {
+    const key = memoryApiKeyDraft.trim()
+    if (!key) {
+      setMemoryMsg('记忆模型 API Key：输入新 Key 才会保存（当前保持原样）')
+      return
+    }
+    const next = await window.shorekeeper.saveConfig({ memoryApiKey: key })
+    onSaved?.(next)
+    setMemoryKeySet(true)
+    setMemoryApiKeyDraft('')
+    setMemoryMsg('记忆模型 API Key 已保存')
+  }
+
+  /** 清空自动记忆（二次确认） */
+  async function clearAutoMemory(): Promise<void> {
+    const ok = window.confirm('确定清空全部自动记忆吗？\n将删除自动积累的画像、近况、全部记忆片段与冲突/回顾日志。\n手动记忆不受影响，此操作不可撤销。')
+    if (!ok) return
+    const r = await window.shorekeeper.memoryClearAuto()
+    if (r.ok) setMemoryMsg(`已清空自动记忆（${r.cleared} 条片段）`)
+    else setMemoryMsg('清空失败，请重试')
+  }
+
   /** F5：全局快捷键开关 + 组合键 */
   async function applyShortcut(enabled: boolean, accel: string): Promise<void> {
     const next = await window.shorekeeper.prefsShortcut({ enabled, accelerator: accel })
@@ -818,6 +883,14 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
     setAutoLaunch(Boolean(current?.autoLaunch))
     setScEnabled(current?.globalShortcutEnabled !== false)
     setScAccel(current?.globalShortcut ?? 'CommandOrControl+Shift+S')
+    // P1 记忆自动积累回填
+    setMemoryAuto(current?.memoryAutoEnabled !== false)
+    setMemoryInterval(current?.memoryJudgeInterval === 12 || current?.memoryJudgeInterval === 24 ? (current.memoryJudgeInterval as 6 | 12 | 24) : 6)
+    setMemoryBaseURL(current?.memoryBaseURL ?? '')
+    setMemoryModel(current?.memoryModel ?? '')
+    setMemoryApiKeyDraft('')
+    setMemoryKeySet(Boolean(current?.memoryApiKey))
+    setMemoryMsg('')
     // 已有 Key：默认锁定并以 * 显示（真实值保留，二次连接无需重输）；空 Key 才明文输入
     setKeyLocked(Boolean(current?.apiKey))
     setMaskedKey(Boolean(current?.apiKey))
@@ -1189,6 +1262,92 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                     <span className="switch-knob" aria-hidden="true" />
                   </span>
                 </label>
+
+                <div className="settings-section-title gen-spacer">记忆自动积累</div>
+                <p className="appearance-hint">
+                  对话中自动沉淀「关于你的事」：画像（称呼/职业/兴趣）、近况（目标/偏好/项目）与记忆片段。记忆全局共享，所有角色通用；手动记忆不受开关影响。
+                </p>
+                <label
+                  className="sw-row"
+                  onClick={() => void saveMemoryAuto(!memoryAuto)}
+                >
+                  <span className="sw-text">
+                    <span className="sw-label">记忆自动积累</span>
+                    <span className="sw-desc">开启后每 {memoryInterval} 轮对话自动提取一次并写入本地 memory.json</span>
+                  </span>
+                  <span className={'switch' + (memoryAuto ? ' on' : '')}>
+                    <span className="switch-knob" aria-hidden="true" />
+                  </span>
+                </label>
+
+                <div className="settings-section-title gen-spacer">提取频率</div>
+                <div className="cb-list">
+                  {(
+                    [
+                      { id: 6 as const, label: '每 6 轮', desc: '更及时（推荐，token 消耗约 4%）' },
+                      { id: 12 as const, label: '每 12 轮', desc: '更省 token' },
+                      { id: 24 as const, label: '每 24 轮', desc: '最省 token' }
+                    ]
+                  ).map((o) => (
+                    <label
+                      key={o.id}
+                      className={'cb-item' + (memoryInterval === o.id ? ' on' : '')}
+                      onClick={() => void saveMemoryInterval(o.id)}
+                    >
+                      <span className="cb-dot" aria-hidden="true" />
+                      <span className="cb-text">
+                        <span className="cb-label">{o.label}</span>
+                        <span className="cb-desc">{o.desc}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+
+                <div className="settings-section-title gen-spacer">记忆模型</div>
+                <p className="appearance-hint">
+                  默认跟随聊天模型。填写下面三项即使用独立模型做提取/仲裁/压缩；全部留空则跟随聊天模型。API Key 不会回显。
+                </p>
+                <label className="field">
+                  <span className="field-label">接口地址（留空 = 跟随聊天模型）</span>
+                  <input
+                    className="field-input"
+                    value={memoryBaseURL}
+                    placeholder="https://api.deepseek.com/v1"
+                    onChange={(e) => setMemoryBaseURL(e.target.value)}
+                    onBlur={() => void saveMemoryBaseURL(memoryBaseURL)}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">模型名（留空 = 跟随聊天模型）</span>
+                  <input
+                    className="field-input"
+                    value={memoryModel}
+                    placeholder="deepseek-chat"
+                    onChange={(e) => setMemoryModel(e.target.value)}
+                    onBlur={() => void saveMemoryModel(memoryModel)}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">API Key{memoryKeySet ? '（已配置）' : ''}</span>
+                  <input
+                    className="field-input"
+                    value={memoryApiKeyDraft}
+                    type="password"
+                    placeholder={memoryKeySet ? '已配置 · 输入新 Key 可更换' : 'sk-...'}
+                    onChange={(e) => setMemoryApiKeyDraft(e.target.value)}
+                    onBlur={() => void saveMemoryApiKey()}
+                  />
+                </label>
+
+                <div className="settings-section-title gen-spacer">自动记忆数据</div>
+                <button
+                  type="button"
+                  className="memory-clear-btn"
+                  onClick={() => void clearAutoMemory()}
+                >
+                  清空自动记忆
+                </button>
+                {memoryMsg && <p className="settings-feedback">{memoryMsg}</p>}
               </>
             )}
 
@@ -2216,6 +2375,30 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                         <div className="usage-card-num">{usage.totalTokens.toLocaleString()}</div>
                       </div>
                     </div>
+
+                    {(usage.memoryTotalTokens ?? 0) > 0 && (
+                      <div className="usage-block">
+                        <div className="usage-block-title">记忆自动积累（提取 / 仲裁 / 压缩）</div>
+                        <div className="usage-cards">
+                          <div className="usage-card">
+                            <div className="usage-card-label">记忆请求</div>
+                            <div className="usage-card-num">{(usage.memoryCalls ?? 0).toLocaleString()}</div>
+                          </div>
+                          <div className="usage-card">
+                            <div className="usage-card-label">输入 Tokens</div>
+                            <div className="usage-card-num">{(usage.memoryPromptTokens ?? 0).toLocaleString()}</div>
+                          </div>
+                          <div className="usage-card">
+                            <div className="usage-card-label">输出 Tokens</div>
+                            <div className="usage-card-num">{(usage.memoryCompletionTokens ?? 0).toLocaleString()}</div>
+                          </div>
+                          <div className="usage-card">
+                            <div className="usage-card-label">记忆总量</div>
+                            <div className="usage-card-num">{(usage.memoryTotalTokens ?? 0).toLocaleString()}</div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="usage-block">
                       <div className="usage-block-title">今日（本地日期）</div>

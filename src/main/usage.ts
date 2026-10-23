@@ -41,7 +41,11 @@ const empty = (): UsageStats => ({
   cacheMissTokens: 0,
   updatedAt: 0,
   byModel: {},
-  daily: {}
+  daily: {},
+  memoryCalls: 0,
+  memoryPromptTokens: 0,
+  memoryCompletionTokens: 0,
+  memoryTotalTokens: 0
 })
 
 function load(): UsageStats {
@@ -88,7 +92,7 @@ function dayKey(ts: number): string {
 }
 
 /** 记录一次成功的模型调用用量（usage 缺失时静默忽略） */
-export function recordUsage(model: string, usage?: TokenUsageRaw | null): void {
+export function recordUsage(model: string, usage?: TokenUsageRaw | null, category: 'chat' | 'memory' = 'chat'): void {
   if (!usage) return
   const prompt = Math.max(0, Number(usage.prompt_tokens) || 0)
   const completion = Math.max(0, Number(usage.completion_tokens) || 0)
@@ -110,6 +114,14 @@ export function recordUsage(model: string, usage?: TokenUsageRaw | null): void {
   stats.cacheHitTokens += hit
   stats.cacheMissTokens += miss
   stats.updatedAt = now
+
+  // P1 记忆提取独立计费段（judge/resolver/compress）：同时计入总池，另存 memory* 供 UI 单独展示
+  if (category === 'memory') {
+    stats.memoryCalls = (stats.memoryCalls ?? 0) + 1
+    stats.memoryPromptTokens = (stats.memoryPromptTokens ?? 0) + prompt
+    stats.memoryCompletionTokens = (stats.memoryCompletionTokens ?? 0) + completion
+    stats.memoryTotalTokens = (stats.memoryTotalTokens ?? 0) + total
+  }
 
   const key = (model ?? '').trim() || '未知模型'
 

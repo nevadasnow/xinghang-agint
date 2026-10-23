@@ -121,6 +121,10 @@ export const DEFAULT_CONFIG: LlmConfig = {
   globalShortcutEnabled: true,
   globalShortcut: 'CommandOrControl+Shift+S',
   memoryAutoEnabled: true,
+  memoryJudgeInterval: 6,
+  memoryBaseURL: '',
+  memoryModel: '',
+  memoryApiKey: '',
   schemaVersion: CONFIG_SCHEMA_VERSION
 }
 
@@ -210,6 +214,13 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
   // P1 记忆自动积累总开关：缺失时默认开启
   const memoryAutoEnabled =
     typeof src.memoryAutoEnabled === 'boolean' ? src.memoryAutoEnabled : DEFAULT_CONFIG.memoryAutoEnabled
+  // P1 记忆提取频率：只允许 6/12/24，非法回落 6
+  const memoryJudgeInterval =
+    src.memoryJudgeInterval === 12 || src.memoryJudgeInterval === 24 ? src.memoryJudgeInterval : 6
+  // P1 独立记忆模型（空 = 跟随聊天模型）
+  const memoryBaseURL = typeof src.memoryBaseURL === 'string' ? src.memoryBaseURL.trim() : ''
+  const memoryModel = typeof src.memoryModel === 'string' ? src.memoryModel.trim() : ''
+  const memoryApiKey = typeof src.memoryApiKey === 'string' ? src.memoryApiKey.trim() : ''
 
   // 工具/技能按模式开关（参照 Shorekeeper normalizeGeneralSettings 的 toolModeOverrides/chatToolsEnabled）
   const toolModeOverrides: Record<string, Record<string, boolean>> = {}
@@ -296,6 +307,10 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
         ? src.globalShortcut.trim()
         : DEFAULT_CONFIG.globalShortcut,
     memoryAutoEnabled,
+    memoryJudgeInterval,
+    memoryBaseURL,
+    memoryModel,
+    memoryApiKey,
     schemaVersion: CONFIG_SCHEMA_VERSION
   }
 }

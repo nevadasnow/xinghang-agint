@@ -40,10 +40,11 @@ function clipToolResult(text: string): string {
   return `${text.slice(0, TOOL_RESULT_LIMIT)}\n…（已截断，共 ${text.length} 字符）`
 }
 
-/** chatCompletion 的结构化返回：文本 + 本轮工具调用留痕 */
+/** chatCompletion 的结构化返回：文本 + 本轮工具调用留痕 + 用量（供记忆提取等独立计费） */
 export interface ChatCompletionResult {
   content: string
   toolCalls: ToolCallTrace[]
+  usage?: TokenUsageRaw | null
 }
 
 interface ToolCall {
@@ -122,7 +123,7 @@ export async function chatCompletion(
     msgs: ChatMessage[],
     useTools: boolean,
     allowRetry: boolean
-  ): Promise<{ content?: string; toolCalls?: ToolCall[] }> {
+  ): Promise<{ content?: string; toolCalls?: ToolCall[]; usage?: TokenUsageRaw | null }> {
     let lastError: Error | null = null
     let urlIdx = 0
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -172,10 +173,11 @@ export async function chatCompletion(
 
         const data = (await res.json()) as {
           choices?: Array<{ message?: { content?: string; tool_calls?: ToolCall[] } }>
+          usage?: TokenUsageRaw
         }
         const msg = data.choices?.[0]?.message
         if (!msg) throw new Error('接口返回为空')
-        return { content: msg.content, toolCalls: msg.tool_calls }
+        return { content: msg.content, toolCalls: msg.tool_calls, usage: data.usage }
       } catch (e) {
         lastError = e instanceof Error ? e : new Error(String(e))
         const aborted = lastError.name === 'AbortError'
@@ -196,6 +198,20 @@ export async function chatCompletion(
   let lastContent = ''
   /** 本轮所有工具调用留痕：随 assistant 消息一起返回，供 UI 与持久化使用 */
   const trace: ToolCallTrace[] = []
+  /** 跨轮累加 usage（多轮工具循环、降级重试各算一次） */
+  let usageAcc: TokenUsageRaw | null = null
+  const mergeUsage = (u?: TokenUsageRaw | null): void => {
+    if (!u) return
+    if (!usageAcc) {
+      usageAcc = { ...u }
+      return
+    }
+    usageAcc.prompt_tokens = (usageAcc.prompt_tokens ?? 0) + (u.prompt_tokens ?? 0)
+    usageAcc.completion_tokens = (usageAcc.completion_tokens ?? 0) + (u.completion_tokens ?? 0)
+    usageAcc.total_tokens = (usageAcc.total_tokens ?? 0) + (u.total_tokens ?? 0)
+    usageAcc.prompt_cache_hit_tokens = (usageAcc.prompt_cache_hit_tokens ?? 0) + (u.prompt_cache_hit_tokens ?? 0)
+    usageAcc.prompt_cache_miss_tokens = (usageAcc.prompt_cache_miss_tokens ?? 0) + (u.prompt_cache_miss_tokens ?? 0)
+  }
 
   /** 按本轮是否带 tools 组装 system prompt：带 tools 时拼工具目录；降级纯文本时移除并禁止文本模拟 */
   function withSystem(msgs: ChatMessage[], useTools: boolean): ChatMessage[] {
@@ -211,7 +227,7 @@ export async function chatCompletion(
   }
 
   for (let round = 0; round <= maxToolRounds; round++) {
-    let resp: { content?: string; toolCalls?: ToolCall[] }
+    let resp: { content?: string; toolCalls?: ToolCall[]; usage?: TokenUsageRaw | null }
     try {
       // 第一轮就带 tools（此前 round>0 导致首轮纯文本、工具从未真正启用）
       resp = await requestOnce(withSystem(working, hasTools), hasTools, true)
@@ -220,18 +236,20 @@ export async function chatCompletion(
       // 工具参数导致 400/422（模型不支持 function calling）：降级为纯文本重试一次（同时移除工具目录）
       if (hasTools && /接口返回 4(00|22)/.test(err.message) && round === 0) {
         const fallback = await requestOnce(withSystem(working, false), false, true)
-        return { content: fallback.content ?? '（模型未返回文本）', toolCalls: trace }
+        mergeUsage(fallback.usage)
+        return { content: fallback.content ?? '（模型未返回文本）', toolCalls: trace, usage: usageAcc }
       }
       throw err
     }
 
+    mergeUsage(resp.usage)
     if (resp.content) lastContent = resp.content
 
     const calls = resp.toolCalls?.filter((c) => c.function?.name) ?? []
     if (calls.length === 0 || !hasTools || round >= maxToolRounds) {
       const content =
         lastContent || (calls.length > 0 ? `已调用 ${calls.length} 个工具，但模型未返回最终文本。` : '（模型未返回文本）')
-      return { content, toolCalls: trace }
+      return { content, toolCalls: trace, usage: usageAcc }
     }
 
     // 把 assistant 的 tool_calls 原样放回对话，再补 tool 结果
@@ -299,7 +317,7 @@ export async function chatCompletion(
     }
   }
 
-  return { content: lastContent || '（模型未返回文本）', toolCalls: trace }
+  return { content: lastContent || '（模型未返回文本）', toolCalls: trace, usage: usageAcc }
 }
 
 /* ------------------------------------------------------------------

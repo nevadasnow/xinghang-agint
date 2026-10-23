@@ -324,6 +324,14 @@ export interface LlmConfig {
   agentRole: 'shorekeeper' | 'mornye' | 'kindmita' | 'silverwolf'
   /** P1 记忆自动积累总开关（默认开；关闭后一切自动写入停止，手动记忆不受影响） */
   memoryAutoEnabled: boolean
+  /** P1 记忆提取频率：每 N 轮对话 judge 一次（6 / 12 / 24） */
+  memoryJudgeInterval: number
+  /** P1 独立记忆模型 baseURL（空 = 跟随聊天模型） */
+  memoryBaseURL: string
+  /** P1 独立记忆模型（空 = 跟随聊天模型） */
+  memoryModel: string
+  /** P1 独立记忆模型 apiKey */
+  memoryApiKey: string
 }
 
 export interface ConfigInfo {
@@ -400,6 +408,14 @@ export interface ConfigInfo {
   globalShortcut: string
   /** P1 记忆自动积累总开关（与 LlmConfig.memoryAutoEnabled 同源） */
   memoryAutoEnabled: boolean
+  /** P1 记忆提取频率（与 LlmConfig.memoryJudgeInterval 同源） */
+  memoryJudgeInterval: number
+  /** P1 独立记忆模型 baseURL（掩码 Key，空=跟随聊天模型） */
+  memoryBaseURL: string
+  /** P1 独立记忆模型（空=跟随聊天模型） */
+  memoryModel: string
+  /** P1 独立记忆模型 apiKey（掩码） */
+  memoryApiKey: string
 }
 
 /** 工具定义（参照 Shorekeeper tool-registry 的注册字段） */
@@ -521,6 +537,11 @@ export interface UsageStats {
   byModel: Record<string, ModelUsageEntry>
   /** 按日明细（键为 YYYY-MM-DD）；旧版本数据可能缺失，读取时兜底 {} */
   daily?: Record<string, DailyUsage>
+  /** P1 记忆提取独立计费段（judge/resolver/compress 的 LLM 调用；含在 total* 里） */
+  memoryCalls: number
+  memoryPromptTokens: number
+  memoryCompletionTokens: number
+  memoryTotalTokens: number
 }
 
 /** 单个会话的 Token 用量（随 Session 持久化，仅本地） */

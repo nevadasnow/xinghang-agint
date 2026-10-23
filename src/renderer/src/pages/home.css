@@ -3234,6 +3234,30 @@
   margin-top: 10px;
 }
 
+/* ---------- P1 记忆自动积累（设置内分组） ---------- */
+.memory-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 14px;
+  border: 1px solid var(--danger-line);
+  border-radius: 9px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+.memory-clear-btn:hover {
+  filter: brightness(1.08);
+}
+.settings-feedback {
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
 /* ---------- 头像裁剪弹窗（移动和缩放） ---------- */
 .crop-modal.modal {
   display: flex;

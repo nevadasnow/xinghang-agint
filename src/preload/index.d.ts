@@ -161,6 +161,54 @@ export interface ShorekeeperApi {
     entries?: Array<{ id: string; text: string; createdAt: number; updatedAt: number }>
     error?: string
   }>
+  /** P1 自动记忆：只读快照（L0/L1/L2 + 冲突/回顾日志） */
+  memoryGetAuto: () => Promise<{
+    ok: boolean
+    l0?: {
+      preferredName: string
+      occupation: string
+      longTermInterests: string
+      language: string
+      permanentNote: string
+      isPinned: boolean
+      updatedAt: number
+    }
+    l1?: {
+      recentGoals: string
+      recentPreferences: string
+      currentProject: string
+      roundCount: number
+    }
+    l2?: Array<{
+      id: string
+      slug?: string
+      content: string
+      sourceQuote?: string
+      triggerText?: string
+      sourceConversationId?: string
+      createdAt: number
+      weight: number
+      status: string
+      isSummary?: boolean
+      conflictWith: string[]
+      evidenceSnippet?: string
+    }>
+    conflictLogs?: Array<{
+      id: string
+      oldL2Id: string
+      newL2Id: string
+      reason: string
+      pair?: string
+      status: string
+      resolutionType?: string
+      priority: string
+      createdAt: number
+    }>
+    reflectionLogs?: Array<{ id: string; createdAt: number; type: string; summary: string; details?: string }>
+    error?: string
+  }>
+  memoryDeleteL2: (id: string) => Promise<{ ok: boolean }>
+  memoryClearAuto: () => Promise<{ ok: boolean; cleared: number }>
   /** F1 主动关怀：返回 null 表示此刻不该开口（绝大多数情况） */
   proactiveDecide: (payload: {
     lastChatAt?: number

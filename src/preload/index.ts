@@ -125,6 +125,10 @@ const api = {
   memoryAdd: (text: string) => ipcRenderer.invoke('memory:add', text),
   memoryUpdate: (id: string, text: string) => ipcRenderer.invoke('memory:update', id, text),
   memoryDelete: (id: string) => ipcRenderer.invoke('memory:delete', id),
+  /** P1 自动记忆（只读快照 / 删除单条 L2 / 清空全部自动记忆） */
+  memoryGetAuto: () => ipcRenderer.invoke('memory:getAuto'),
+  memoryDeleteL2: (id: string) => ipcRenderer.invoke('memory:deleteL2', id),
+  memoryClearAuto: () => ipcRenderer.invoke('memory:clearAuto'),
   /** RAG 资料库：上传文件入库（本地检索用，不再每次对话全量携带） */
   ragSaveDoc: (name: string, content: string) => ipcRenderer.invoke('rag:saveDoc', name, content),
   ragListDocs: () => ipcRenderer.invoke('rag:listDocs'),

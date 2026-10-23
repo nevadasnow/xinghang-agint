@@ -1,5 +1,6 @@
 import { chatCompletion, isConfigured } from './llm'
-import { loadConfig } from './store'
+import { recordUsage } from './usage'
+import { resolveMemoryModelConfig } from './memory-judge'
 import {
   addL2Memory,
   appendReflectionLog,
@@ -92,7 +93,7 @@ const REFLECT_SYSTEM_PROMPT = `你是用户画像回顾器。基于自动积累�
 输出格式：只输出 JSON：{"updates":[{"layer":"L0","field":"preferredName","content":"新值","confidence":0.8}]}`
 
 export async function runReflect(): Promise<number> {
-  const cfg = loadConfig()
+  const cfg = resolveMemoryModelConfig()
   if (!isConfigured(cfg)) return 0
   const { l0, l1 } = { l0: getL0(), l1: getL1() }
   const recent = getAutoL2()
@@ -128,6 +129,7 @@ export async function runReflect(): Promise<number> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const resp = await chatCompletion(cfg, messages, 'chat', { maxToolRounds: 0 })
+      if (resp.usage) recordUsage(cfg.model, resp.usage, 'memory')
       const obj = extractJsonObject(resp.content)
       if (!obj || typeof obj !== 'object') throw new Error('输出不是 JSON')
       const raw = (obj as Record<string, unknown>).updates
@@ -207,7 +209,7 @@ const COMPRESS_SYSTEM_PROMPT = `你是记忆合并器。下面几条记忆高度
 
 /** 合并一组相似记忆（事务提交：新建 summary → 归档原条目；失败回滚） */
 async function compressGroup(group: MemoryL2[]): Promise<boolean> {
-  const cfg = loadConfig()
+  const cfg = resolveMemoryModelConfig()
   if (!isConfigured(cfg)) return false
   const listText = group.map((m, i) => `${i + 1}. ${m.slug || m.id}：${m.content.slice(0, 150)}`).join('\n')
   const messages: ChatMessage[] = [
@@ -220,6 +222,7 @@ async function compressGroup(group: MemoryL2[]): Promise<boolean> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const resp = await chatCompletion(cfg, messages, 'chat', { maxToolRounds: 0 })
+      if (resp.usage) recordUsage(cfg.model, resp.usage, 'memory')
       const obj = extractJsonObject(resp.content)
       if (!obj || typeof obj !== 'object') throw new Error('输出不是 JSON')
       const r = obj as Record<string, unknown>
@@ -288,7 +291,7 @@ async function compressGroup(group: MemoryL2[]): Promise<boolean> {
 
 /** 每 20 轮触发：reflect + compress */
 export async function runReflectAndCompress(): Promise<{ reflected: number; compressed: number }> {
-  const cfg = loadConfig()
+  const cfg = resolveMemoryModelConfig()
   if (!isConfigured(cfg)) return { reflected: 0, compressed: 0 }
 
   let reflected = 0

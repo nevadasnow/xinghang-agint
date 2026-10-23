@@ -195,6 +195,8 @@ interface BlockIndex {
   decay: number
   /** 历史块的来源会话 id（用于按当前会话排除；记忆/文件为空） */
   sessionId?: string
+  /** P1 自动记忆块的 l2 id（注入去重用） */
+  refId?: string
 }
 
 interface RerankIndex {
@@ -251,6 +253,28 @@ function topFor(blocks: BlockIndex[], queryTerms: string[], k: number, index: Re
 
 /** 历史索引缓存：data.json 的 mtime 未变时复用（避免每轮全量 parse + tokenize） */
 let historyCache: { mtimeMs: number; blocks: BlockIndex[] } | null = null
+
+/**
+ * P1 注入去重：同一自动记忆片段 10 分钟内不重复注入（上限 20 条），
+ * 避免同一 L2 在连续对话里反复刷屏（TTL 10min，超时后重新允许注入）。
+ */
+const INJECT_DEDUP_TTL_MS = 10 * 60 * 1000
+const INJECT_DEDUP_MAX = 20
+let recentInjected: { id: string; at: number }[] = []
+
+function isRecentlyInjected(id: string): boolean {
+  const now = Date.now()
+  recentInjected = recentInjected.filter((x) => now - x.at < INJECT_DEDUP_TTL_MS)
+  return recentInjected.some((x) => x.id === id)
+}
+
+function markInjected(id: string): void {
+  const now = Date.now()
+  recentInjected = recentInjected.filter((x) => now - x.at < INJECT_DEDUP_TTL_MS)
+  recentInjected = recentInjected.filter((x) => x.id !== id)
+  recentInjected.push({ id, at: now })
+  if (recentInjected.length > INJECT_DEDUP_MAX) recentInjected = recentInjected.slice(-INJECT_DEDUP_MAX)
+}
 
 /** 构建历史对话索引块：全部会话（不含排除），带时间衰减；由 retrieveRelevant 按当前会话过滤 */
 function buildHistoryBlocks(): BlockIndex[] {
@@ -309,9 +333,11 @@ export function retrieveRelevant(
       return { src: 'memory' as const, name: m.id, text, terms, len: terms.length, decay: 1 }
     })
 
-  // P1 自动记忆（L2 片段）：仅 active/aging 参与检索，weight 折算检索衰减（30→1.0 / 10→0.5 / 0→0.2）
+  // P1 自动记忆（L2 片段）：仅 active/aging 参与检索，weight 折算检索衰减（30→1.0 / 10→0.5 / 0→0.2）；
+  // 10 分钟内注入过的片段跳过（注入去重）
   const l2Blocks: BlockIndex[] = getAutoL2()
     .filter((m) => (m.status === 'active' || m.status === 'aging') && m.content && m.content.trim())
+    .filter((m) => !isRecentlyInjected(m.id))
     .map((m) => {
       const text = m.content.trim()
       const terms = tokenize(text)
@@ -321,7 +347,8 @@ export function retrieveRelevant(
         text,
         terms,
         len: terms.length,
-        decay: Math.max(0.2, Math.min(1, m.weight / 30))
+        decay: Math.max(0.2, Math.min(1, m.weight / 30)),
+        refId: m.id
       }
     })
 
@@ -355,6 +382,10 @@ export function retrieveRelevant(
   const pool = buildIndex([...memBlocks, ...l2Blocks, ...fileBlocks, ...historyBlocks])
   // 手动记忆 + 自动 L2 片段合一路取 topK（自动片段带权重衰减参与打分）
   const memHits = topFor([...memBlocks, ...l2Blocks], qTerms, memK, pool)
+  // 命中注入的自动记忆片段记入去重（10 分钟内不再重复注入）
+  for (const b of memHits) {
+    if (b.refId) markInjected(b.refId)
+  }
   const fileHits = topFor(fileBlocks, qTerms, fileK, pool)
   // 历史命中：得分乘时间衰减后排序取 topK
   const historyHits = historyBlocks

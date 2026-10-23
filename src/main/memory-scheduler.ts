@@ -20,7 +20,7 @@ import type { MemoryCandidate } from './memory-judge'
  * - memoryAutoEnabled 关闭时直接跳过（手动记忆不受影响）
  */
 
-const JUDGE_INTERVAL = 6
+const JUDGE_INTERVAL_DEFAULT = 6
 const RESOLVE_INTERVAL = 5
 const COMPRESS_INTERVAL = 20
 const DECAY_INTERVAL = 50
@@ -72,9 +72,12 @@ class MemoryScheduler {
     // 执行时再查一次开关（用户可能已关）
     if (loadConfig().memoryAutoEnabled === false) return
     const roundCount = bumpRoundCount()
+    const judgeInterval = loadConfig().memoryJudgeInterval === 12 || loadConfig().memoryJudgeInterval === 24
+      ? loadConfig().memoryJudgeInterval
+      : JUDGE_INTERVAL_DEFAULT
 
     try {
-      if (roundCount % JUDGE_INTERVAL === 0) {
+      if (roundCount % judgeInterval === 0) {
         const turns = this.recentTurns
           .filter((t) => t.seq <= seq)
           .slice(-CONTEXT_TURNS)

@@ -26,7 +26,20 @@ import { renderProfileBlock, renderTaskBlock } from './facts'
 import { mimoProbe, probe, synthesize, synthesizeMiMo, ttsCacheClear, ttsCacheDeleteText, ttsCacheStats } from './tts'
 import { indexttsCacheDeleteText, indexttsStatus, indexttsSttStatus, indexttsSynthesize } from './indextts'
 import { listDir, readWorkspaceFile, revealInFolder, workspaceRoot } from './workspace'
-import { addMemory, deleteMemory, listMemory, renderMemoryAutoBlock, updateMemory } from './memory'
+import {
+  addMemory,
+  clearAutoMemory,
+  deleteL2Memory,
+  deleteMemory,
+  getAutoL2,
+  getL0,
+  getL1,
+  getReflectionLogs,
+  listConflictLogs,
+  listMemory,
+  renderMemoryAutoBlock,
+  updateMemory
+} from './memory'
 import { scheduleMemoryWrite } from './memory-scheduler'
 import { listDocuments, removeDocument, renderFilesFull, renderRagBlock, saveDocument } from './rag'
 import {
@@ -526,7 +539,11 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   autoLaunch: cfg.autoLaunch,
   globalShortcutEnabled: cfg.globalShortcutEnabled,
   globalShortcut: cfg.globalShortcut,
-  memoryAutoEnabled: cfg.memoryAutoEnabled !== false
+  memoryAutoEnabled: cfg.memoryAutoEnabled !== false,
+  memoryJudgeInterval: cfg.memoryJudgeInterval,
+  memoryBaseURL: cfg.memoryBaseURL,
+  memoryModel: cfg.memoryModel,
+  memoryApiKey: maskSecret(cfg.memoryApiKey)
   }
   }
   
@@ -1076,6 +1093,17 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   ipcMain.handle('memory:add', (_e, text: string) => addMemory(text))
   ipcMain.handle('memory:update', (_e, id: string, text: string) => updateMemory(id, text))
   ipcMain.handle('memory:delete', (_e, id: string) => deleteMemory(id))
+  // P1 自动记忆：只读快照（L0/L1/L2 + 冲突/回顾日志）
+  ipcMain.handle('memory:getAuto', () => ({
+    ok: true,
+    l0: getL0(),
+    l1: getL1(),
+    l2: getAutoL2(),
+    conflictLogs: listConflictLogs(100),
+    reflectionLogs: getReflectionLogs(50)
+  }))
+  ipcMain.handle('memory:deleteL2', (_e, id: string) => ({ ok: deleteL2Memory(id) }))
+  ipcMain.handle('memory:clearAuto', () => clearAutoMemory())
 
   // RAG 资料库（上传文件入库 / 列表 / 移除）
   ipcMain.handle('rag:saveDoc', (_e, name: string, content: string) => saveDocument(name, content))

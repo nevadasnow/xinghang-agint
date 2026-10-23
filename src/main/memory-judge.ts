@@ -1,7 +1,8 @@
 import { chatCompletion, isConfigured } from './llm'
 import { loadConfig } from './store'
+import { recordUsage } from './usage'
 import { L0_FIELDS, L1_FIELDS } from './memory'
-import type { ChatMessage } from '../shared/types'
+import type { ChatMessage, LlmConfig } from '../shared/types'
 
 /**
  * P1 记忆自动积累：提取器（model-based judge）。
@@ -210,11 +211,23 @@ function postFilter(cands: MemoryCandidate[]): MemoryCandidate[] {
 }
 
 /**
+ * 解析记忆模型配置：设置里配了独立记忆模型（baseURL/model/apiKey 都非空）时
+ * 用独立配置做提取/仲裁/压缩；否则跟随聊天模型。resolver/compressor 复用。
+ */
+export function resolveMemoryModelConfig(): LlmConfig {
+  const cfg = loadConfig()
+  if (cfg.memoryBaseURL && cfg.memoryModel && cfg.memoryApiKey) {
+    return { ...cfg, baseURL: cfg.memoryBaseURL, model: cfg.memoryModel, apiKey: cfg.memoryApiKey }
+  }
+  return cfg
+}
+
+/**
  * 对最近几轮对话做一次保守提取。
  * 未配置模型 / 提取失败（重试 1 次后）→ 返回空结果，绝不抛错影响对话主流程。
  */
 export async function judgeRecentTurns(turns: JudgeTurn[], conversationId: string): Promise<JudgeMemoryResult> {
-  const cfg = loadConfig()
+  const cfg = resolveMemoryModelConfig()
   if (!isConfigured(cfg)) return { candidates: [], entities: [] }
 
   const meaningful = turns.filter((t) => (t.userInput ?? '').trim() || (t.assistantReply ?? '').trim())
@@ -233,6 +246,7 @@ export async function judgeRecentTurns(turns: JudgeTurn[], conversationId: strin
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const resp = await chatCompletion(cfg, messages, 'chat', { maxToolRounds: 0 })
+      if (resp.usage) recordUsage(cfg.model, resp.usage, 'memory')
       const obj = extractJsonObject(resp.content)
       if (!obj || typeof obj !== 'object') throw new Error('输出不是 JSON 对象')
       const rawCands = Array.isArray((obj as Record<string, unknown>).candidates)
