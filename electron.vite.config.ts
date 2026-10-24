@@ -23,18 +23,22 @@ export default defineConfig({
   main: {
     plugins: [mdRawPlugin()],
     build: {
-      outDir: 'out/main'
+      outDir: 'out/main',
+      // 压缩主进程产物（默认 electron-vite 不开压缩；报错堆栈不可读时临时开 sourcemap: true）
+      minify: 'esbuild'
     }
   },
   preload: {
     build: {
-      outDir: 'out/preload'
+      outDir: 'out/preload',
+      minify: 'esbuild'
     }
   },
   renderer: {
     plugins: [react()],
     build: {
-      outDir: 'out/renderer'
+      outDir: 'out/renderer',
+      minify: 'esbuild'
     }
   }
 })

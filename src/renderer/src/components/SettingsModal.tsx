@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ConfigInfo, ImportantDate, LlmConfig, ModelProfile, Reminder, UsageStats, DailyUsage } from '../../../shared/types'
-import * as echarts from 'echarts'
+// ECharts 按需引入：只打包用量页用到的 line/bar/pie + 基础组件（体积从全量 ~1.2MB 降到几百 KB）
+import * as echarts from 'echarts/core'
+import { BarChart, LineChart, PieChart } from 'echarts/charts'
+import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+import type { ECharts, EChartsCoreOption } from 'echarts/core'
+echarts.use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 import { VENDOR_PRESETS } from '../../../main/vendors'
 import ToolSettingsModal from './ToolSettingsModal'
 import AvatarCropModal from './AvatarCropModal'
@@ -220,9 +226,9 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   const periodElRef = useRef<HTMLDivElement | null>(null)
   const trendElRef = useRef<HTMLDivElement | null>(null)
   const shareElRef = useRef<HTMLDivElement | null>(null)
-  const periodChartRef = useRef<echarts.ECharts | null>(null)
-  const trendChartRef = useRef<echarts.ECharts | null>(null)
-  const shareChartRef = useRef<echarts.ECharts | null>(null)
+  const periodChartRef = useRef<ECharts | null>(null)
+  const trendChartRef = useRef<ECharts | null>(null)
+  const shareChartRef = useRef<ECharts | null>(null)
   async function clearUsage(): Promise<void> {
     setUsage(await window.shorekeeper.resetUsage())
     setMsg('已清空本机 Token 用量统计')
@@ -723,7 +729,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
             xAxis: { type: 'category', data: cum.map((c) => c.label), axisLabel: axisStyle, axisLine: { lineStyle: { color: lineColor } } },
             yAxis: { type: 'value', axisLabel: { ...axisStyle, formatter: (v: number) => (v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : v >= 1000 ? (v / 1000).toFixed(0) + 'k' : String(v)) }, splitLine: { lineStyle: { color: lineColor } } },
             series: [{ type: 'line', name: '累计', data: cum.map((c) => c.total), smooth: true, symbolSize: 5, lineStyle: { width: 2 }, itemStyle: { color: cssVar('--accent', '#5b8def') }, areaStyle: { opacity: 0.12 } }]
-          } as echarts.EChartsOption)
+          } as EChartsCoreOption)
         } else {
           const items = aggregatePeriods(usage.daily, periodMode)
           chart.setOption({
@@ -743,7 +749,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
             xAxis: { type: 'category', data: items.map((i) => i.label), axisLabel: { ...axisStyle, interval: Math.max(0, Math.floor(items.length / 12)) }, axisLine: { lineStyle: { color: lineColor } } },
             yAxis: { type: 'value', axisLabel: { ...axisStyle, formatter: (v: number) => (v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : v >= 1000 ? (v / 1000).toFixed(0) + 'k' : String(v)) }, splitLine: { lineStyle: { color: lineColor } } },
             series: [{ type: 'bar', name: 'tokens', data: items.map((i) => i.usage.totalTokens), barMaxWidth: 26, itemStyle: { color: cssVar('--accent', '#5b8def'), borderRadius: [4, 4, 0, 0] } }]
-          } as echarts.EChartsOption)
+          } as EChartsCoreOption)
         }
       }
 
@@ -774,7 +780,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
           xAxis: { type: 'category', data: tr.dates.map((d) => d.slice(5)), axisLabel: { ...axisStyle, interval: Math.max(0, Math.floor(tr.dates.length / 10)) }, axisLine: { lineStyle: { color: lineColor } } },
           yAxis: { type: 'value', axisLabel: { ...axisStyle, formatter: (v: number) => (v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : v >= 1000 ? (v / 1000).toFixed(0) + 'k' : String(v)) }, splitLine: { lineStyle: { color: lineColor } } },
           series: seriesData
-        } as echarts.EChartsOption)
+        } as EChartsCoreOption)
       }
 
       // ---- 3) 模型占比环形图 ----
@@ -806,7 +812,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
             emphasis: { label: { show: true, color: textColor, fontSize: 12, formatter: '{b}\n{d}%' } },
             data: share.map((m) => ({ name: m.name + (total > 0 ? ' · ' + ((m.value / total) * 100).toFixed(1) + '%' : ''), value: m.value }))
           }]
-        } as echarts.EChartsOption)
+        } as EChartsCoreOption)
       }
     }
 
