@@ -1178,8 +1178,11 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   
   // ---------- 本地语音合成（D1 · GPT-SoVITS api_v2） ----------
   // 只在本机发起请求，不经过任何云服务；失败返回可读原因而不是抛异常。
-  ipcMain.handle('tts:speak', async (_e, payload: { text: string; dayPart?: string; force?: boolean }) => {
+  // refAudio：渲染层按「会话/消息所属角色」解析好的参考音频，优先于全局配置——
+  // 这样在任意角色存档里朗读都用该角色的音色，不依赖切换角色时的全局同步。
+  ipcMain.handle('tts:speak', async (_e, payload: { text: string; dayPart?: string; force?: boolean; refAudio?: string }) => {
   const cfg = loadConfig()
+  const roleRef = (payload?.refAudio ?? '').trim()
   if (cfg.ttsProvider === 'mimo') {
   return synthesizeMiMo({
   text: payload?.text ?? '',
@@ -1187,7 +1190,7 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   model: cfg.mimoTTSModel,
   voice: cfg.mimoTTSVoice,
   baseURL: cfg.mimoTTSBaseURL,
-  refAudio: cfg.ttsRefAudio,
+  refAudio: roleRef || cfg.ttsRefAudio,
   // 语气描述优先（用户填的风格指令）；缺省回退到参考音频文本（对齐 Cyrene fallback）
   stylePrompt: cfg.mimoStylePrompt || cfg.ttsPromptText,
   force: Boolean(payload?.force)
@@ -1196,7 +1199,7 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   if (cfg.ttsProvider === 'indextts') {
   return indexttsSynthesize({
   text: payload?.text ?? '',
-  refAudio: cfg.indexttsRefAudio,
+  refAudio: roleRef || cfg.indexttsRefAudio,
   device: cfg.indexttsDevice,
   force: Boolean(payload?.force)
   })
@@ -1204,7 +1207,7 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   return synthesize(
   {
   text: payload?.text ?? '',
-  refAudio: cfg.ttsRefAudio,
+  refAudio: roleRef || cfg.ttsRefAudio,
   promptText: cfg.ttsPromptText,
   // D2：时段由渲染层按系统时间给出，用来调语速与停顿
   dayPart: payload?.dayPart,

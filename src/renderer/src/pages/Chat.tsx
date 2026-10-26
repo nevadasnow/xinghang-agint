@@ -12,6 +12,7 @@ import { useVoiceInput } from '../utils/useVoiceInput'
 import { useChatSearch } from '../utils/useChatSearch'
 import { useToast } from '../components/Toast'
 import { currentDayPart } from '../utils/uiPrefs'
+import { getTtsRefForRole } from '../utils/ttsRefs'
 import { AGENT_ROLES } from '../utils/agentRoles'
 import { UNSORTED } from '../state/org'
 import { DEFAULT_USER_NAME } from '../utils/uiPrefs'
@@ -291,7 +292,8 @@ function Chat({
     }
     setTtsError("");
     setSpeaking(String(i));
-    window.shorekeeper.ttsSpeak(content, currentDayPart()).then((r2) => {
+    // 用消息所属会话的角色音色（getTtsRefForRole：自定义优先，否则该角色默认参考音频）
+    window.shorekeeper.ttsSpeak(content, currentDayPart(), false, getTtsRefForRole(viewRole.id)).then((r2) => {
       if (!r2.ok || !r2.dataUrl) {
         setTtsError(r2.error || "合成失败");
         setSpeaking(null);
@@ -310,7 +312,7 @@ function Chat({
     void window.shorekeeper.ttsCacheDeleteText(content).catch(() => {});
     setTtsError("");
     setSpeaking(String(i));
-    window.shorekeeper.ttsSpeak(content, currentDayPart(), true).then((r2) => {
+    window.shorekeeper.ttsSpeak(content, currentDayPart(), true, getTtsRefForRole(viewRole.id)).then((r2) => {
       if (!r2.ok || !r2.dataUrl) {
         setTtsError(r2.error || "合成失败");
         setSpeaking(null);
@@ -581,7 +583,11 @@ function Chat({
     if (!voicePlayed && config?.autoRead && assistant.content && !stopRequestedRef.current) {
       autoRead.speak(
         assistant.content,
-        config?.ttsProvider === "indextts" ? { rate: config.indexttsSpeed, volume: (config.indexttsVolume ?? 100) / 100 } : void 0
+        {
+          rate: config?.ttsProvider === "indextts" ? config.indexttsSpeed : void 0,
+          volume: config?.ttsProvider === "indextts" ? (config.indexttsVolume ?? 100) / 100 : void 0,
+          refAudio: getTtsRefForRole(meta?.agentRole ?? role.id)
+        }
       );
     }
     sessionRef.current = null;
@@ -627,7 +633,7 @@ function Chat({
     if (config?.autoRead) {
       setPresenting("synth");
       setSynthEst(Math.max(3, Math.round(text.length * 0.4)));
-      const synthTask = window.shorekeeper.ttsSpeak(text, currentDayPart());
+      const synthTask = window.shorekeeper.ttsSpeak(text, currentDayPart(), false, getTtsRefForRole(viewRole.id));
       const timeout = new Promise((_r2, rej2) => window.setTimeout(() => rej2(new Error("合成超时")), 120000));
       Promise.race([synthTask, timeout]).then((r2) => {
         if (gen !== presentGen.current) return;

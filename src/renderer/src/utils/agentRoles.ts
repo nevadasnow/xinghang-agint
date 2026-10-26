@@ -293,13 +293,14 @@ export function setAgentRole(id: AgentRoleId): void {
     .getConfig()
     .then((cfg) => {
       const useRoleRef = cfg.indexttsUseRoleRef !== false
-      void window.shorekeeper.saveConfig({
+      return window.shorekeeper.saveConfig({
         agentRole: id,
         ttsRefAudio: ttsRef,
         indexttsRefAudio: useRoleRef ? ttsRef : cfg.indexttsRefAudio
       })
     })
+    .catch(() => window.shorekeeper.saveConfig({ agentRole: id }))
     .catch(() => {
-      void window.shorekeeper.saveConfig({ agentRole: id })
+      /* 两次兜底都失败：不再向上抛未处理 rejection（角色仍已在 localStorage 生效） */
     })
 }

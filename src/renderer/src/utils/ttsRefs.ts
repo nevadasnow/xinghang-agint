@@ -6,7 +6,7 @@ import type { AgentRoleId } from './agentRoles'
 export const DEFAULT_TTS_REFS: Record<AgentRoleId, string> = {
   shorekeeper: 'D:\\Shorekeeper-Agent-Dev\\IndexTTSRuntime\\参考语音\\守岸人-vocals.mp3',
   mornye: 'D:\\Shorekeeper-Agent-Dev\\IndexTTSRuntime\\参考语音\\莫宁.wav',
-  kindmita: 'D:\\Shorekeeper-Agent-Dev\\IndexTTSRuntime\\参考语音\\善良米塔.wav',
+  kindmita: 'D:\\Shorekeeper-Agent-Dev\\IndexTTSRuntime\\参考语音\\善良米塔.mp3',
   silverwolf: 'D:\\Shorekeeper-Agent-Dev\\IndexTTSRuntime\\参考语音\\银狼.wav'
 }
 

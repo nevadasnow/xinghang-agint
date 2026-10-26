@@ -89,8 +89,8 @@ export interface ShorekeeperApi {
   deleteTask: (id: string) => Promise<TaskItem[]>
   /** 任务有变更（agent 工具改过）时回调，任务页实时刷新；返回取消订阅函数 */
   onTasksChanged: (cb: () => void) => () => void
-  /** 本地语音合成（D1）：成功返回 data URL 音频，失败返回可读 error；force=true 跳过缓存强制重新合成 */
-  ttsSpeak: (text: string, dayPart?: string, force?: boolean) => Promise<{ ok: boolean; dataUrl?: string; error?: string; chars?: number; cached?: boolean }>
+  /** 本地语音合成（D1）：成功返回 data URL 音频，失败返回可读 error；force=true 跳过缓存强制重新合成；refAudio 指定本段使用的参考音频（按角色解析），缺省回落全局配置 */
+  ttsSpeak: (text: string, dayPart?: string, force?: boolean, refAudio?: string) => Promise<{ ok: boolean; dataUrl?: string; error?: string; chars?: number; cached?: boolean }>
   toolsRun: (id: string, args?: Record<string, unknown>) => Promise<{ ok: boolean; result?: string; error?: string }>
   ttsProbe: () => Promise<{ ok: boolean; error?: string }>
   /** 选参考音频并写回配置 */

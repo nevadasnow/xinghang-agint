@@ -84,7 +84,7 @@ const api = {
   /** 本地语音合成（D1）：把文本交给本机 GPT-SoVITS，返回 data URL 音频；force=true 跳过缓存强制重新合成 */
   /** 界面直连执行只读/打开类工具（自检/系统信息/打开路径/读文件等白名单） */
   toolsRun: (id: string, args?: Record<string, unknown>) => ipcRenderer.invoke('tools:run', { id, args }),
-  ttsSpeak: (text: string, dayPart?: string, force?: boolean) => ipcRenderer.invoke('tts:speak', { text, dayPart, force }),
+  ttsSpeak: (text: string, dayPart?: string, force?: boolean, refAudio?: string) => ipcRenderer.invoke('tts:speak', { text, dayPart, force, refAudio }),
   ttsProbe: () => ipcRenderer.invoke('tts:probe'),
   /** 选参考音频并写回配置，返回最新配置 */
   ttsPickRef: () => ipcRenderer.invoke('tts:pickRef'),

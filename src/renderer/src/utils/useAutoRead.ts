@@ -18,6 +18,8 @@ export interface AutoReadPlayback {
   rate?: number
   /** 音量（0–1，IndexTTS 细节调整） */
   volume?: number
+  /** 本段参考音频（按角色解析；缺省回落全局配置） */
+  refAudio?: string
 }
 
 export function useAutoRead(): {
@@ -59,7 +61,7 @@ export function useAutoRead(): {
       setSpeaking(true)
 
       void window.shorekeeper
-        .ttsSpeak(raw, currentDayPart())
+        .ttsSpeak(raw, currentDayPart(), false, playback?.refAudio)
         .then((res) => {
           if (seq !== seqRef.current) return // 已被新的朗读取代
           if (!res?.ok || !res.dataUrl) {
