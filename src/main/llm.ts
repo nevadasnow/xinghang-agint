@@ -115,7 +115,7 @@ export async function chatCompletion(
   const urls = chatURLs(baseURL)
   const timeoutSec = cfg.timeoutSec > 0 ? cfg.timeoutSec : 120
   const maxRetries = cfg.maxRetries >= 0 ? cfg.maxRetries : 3
-  const maxToolRounds = Math.max(0, Math.min(8, options?.maxToolRounds ?? 4))
+  const maxToolRounds = Math.max(0, Math.min(8, options?.maxToolRounds ?? (typeof cfg.maxToolRounds === 'number' ? cfg.maxToolRounds : 6)))
   const hasTools = Boolean(options?.tools && options.tools.length > 0 && options.toolExecutor)
 
   /** 单次请求（带可选的 tools 参数），返回 message 或抛错 */
@@ -260,50 +260,58 @@ export async function chatCompletion(
       ...(resp.toolCalls ? { tool_calls: resp.toolCalls } : {})
     } as ChatMessage)
 
-    for (const call of calls) {
+    // 先解析本轮所有调用（保持模型返回的原始顺序）
+    const parsed = calls.map((call) => {
       const name = call.function?.name ?? ''
       const callId = call.id ?? `call_${round}_${name}`
       const rawArgs = call.function?.arguments ?? ''
-      let args: Record<string, unknown> = {}
+      let callArgs: Record<string, unknown> = {}
       try {
-        args = rawArgs ? JSON.parse(rawArgs) : {}
+        callArgs = rawArgs ? JSON.parse(rawArgs) : {}
       } catch {
-        args = {}
+        callArgs = {}
       }
+      return { name, callId, rawArgs, callArgs, label: options?.toolLabel?.(name) }
+    })
 
-      const label = options?.toolLabel?.(name)
-      // 通知渲染层：即将执行。回调异常绝不能影响对话主流程。
+    // 通知渲染层：全部即将执行
+    for (const p of parsed) {
       try {
-        options?.onToolEvent?.({ id: callId, round, phase: 'start', name, label, args: rawArgs })
+        options?.onToolEvent?.({ id: p.callId, round, phase: 'start', name: p.name, label: p.label, args: p.rawArgs })
       } catch {
         /* 忽略事件回调自身异常 */
       }
+    }
 
+    // 同一轮无依赖的工具调用并行执行（耗时取决于最慢的一个，而非全部累加）
+    const outcomes = await Promise.all(parsed.map(async (p) => {
       const startedAt = Date.now()
       let result: string
       let state: 'done' | 'failed' = 'done'
       try {
-        result = await options!.toolExecutor!(name, args, mode)
+        result = await options!.toolExecutor!(p.name, p.callArgs, mode)
       } catch (e) {
         result = `工具执行失败：${(e as Error).message}`
         state = 'failed'
       }
-      const durationMs = Date.now() - startedAt
-      const clipped = clipToolResult(result)
+      return { p, result, clipped: clipToolResult(result), state, durationMs: Date.now() - startedAt }
+    }))
 
-      trace.push({ id: callId, name, label, args: rawArgs, result: clipped, state, durationMs })
+    // 按原始顺序写入留痕、结束事件与 tool 消息（tool_call_id 对齐）
+    for (const o of outcomes) {
+      trace.push({ id: o.p.callId, name: o.p.name, label: o.p.label, args: o.p.rawArgs, result: o.clipped, state: o.state, durationMs: o.durationMs })
 
       try {
         options?.onToolEvent?.({
-          id: callId,
+          id: o.p.callId,
           round,
           phase: 'end',
-          name,
-          label,
-          args: rawArgs,
-          result: clipped,
-          state,
-          durationMs
+          name: o.p.name,
+          label: o.p.label,
+          args: o.p.rawArgs,
+          result: o.clipped,
+          state: o.state,
+          durationMs: o.durationMs
         })
       } catch {
         /* 忽略事件回调自身异常 */
@@ -311,8 +319,8 @@ export async function chatCompletion(
 
       working.push({
         role: 'tool',
-        content: result,
-        tool_call_id: callId
+        content: o.result,
+        tool_call_id: o.p.callId
       } as unknown as ChatMessage)
     }
   }
@@ -362,7 +370,7 @@ export async function chatCompletionStream(
   const urls = chatURLs(baseURL)
   const timeoutSec = cfg.timeoutSec > 0 ? cfg.timeoutSec : 120
   const maxRetries = cfg.maxRetries >= 0 ? cfg.maxRetries : 3
-  const maxToolRounds = Math.max(0, Math.min(8, options?.maxToolRounds ?? 4))
+  const maxToolRounds = Math.max(0, Math.min(8, options?.maxToolRounds ?? (typeof cfg.maxToolRounds === 'number' ? cfg.maxToolRounds : 6)))
   const hasTools = Boolean(options?.tools && options.tools.length > 0 && options.toolExecutor)
 
   /** 按本轮是否带 tools 组装 system prompt（与原 chatCompletion 相同语义） */
@@ -586,49 +594,58 @@ export async function chatCompletionStream(
       ...(resp.toolCalls ? { tool_calls: resp.toolCalls } : {})
     } as ChatMessage)
 
-    for (const call of calls) {
+    // 先解析本轮所有调用（保持模型返回的原始顺序）
+    const parsed = calls.map((call) => {
       const name = call.function?.name ?? ''
       const callId = call.id ?? `call_${round}_${name}`
       const rawArgs = call.function?.arguments ?? ''
-      let args: Record<string, unknown> = {}
+      let callArgs: Record<string, unknown> = {}
       try {
-        args = rawArgs ? JSON.parse(rawArgs) : {}
+        callArgs = rawArgs ? JSON.parse(rawArgs) : {}
       } catch {
-        args = {}
+        callArgs = {}
       }
+      return { name, callId, rawArgs, callArgs, label: options?.toolLabel?.(name) }
+    })
 
-      const label = options?.toolLabel?.(name)
+    // 通知渲染层：全部即将执行
+    for (const p of parsed) {
       try {
-        options?.onToolEvent?.({ id: callId, round, phase: 'start', name, label, args: rawArgs })
+        options?.onToolEvent?.({ id: p.callId, round, phase: 'start', name: p.name, label: p.label, args: p.rawArgs })
       } catch {
         /* 忽略事件回调自身异常 */
       }
+    }
 
+    // 同一轮无依赖的工具调用并行执行
+    const outcomes = await Promise.all(parsed.map(async (p) => {
       const startedAt = Date.now()
       let result: string
       let state: 'done' | 'failed' = 'done'
       try {
-        result = await options!.toolExecutor!(name, args, mode)
+        result = await options!.toolExecutor!(p.name, p.callArgs, mode)
       } catch (e) {
         result = `工具执行失败：${(e as Error).message}`
         state = 'failed'
       }
-      const durationMs = Date.now() - startedAt
-      const clipped = clipToolResult(result)
+      return { p, result, clipped: clipToolResult(result), state, durationMs: Date.now() - startedAt }
+    }))
 
-      trace.push({ id: callId, name, label, args: rawArgs, result: clipped, state, durationMs })
+    // 按原始顺序写入留痕、结束事件与 tool 消息
+    for (const o of outcomes) {
+      trace.push({ id: o.p.callId, name: o.p.name, label: o.p.label, args: o.p.rawArgs, result: o.clipped, state: o.state, durationMs: o.durationMs })
 
       try {
         options?.onToolEvent?.({
-          id: callId,
+          id: o.p.callId,
           round,
           phase: 'end',
-          name,
-          label,
-          args: rawArgs,
-          result: clipped,
-          state,
-          durationMs
+          name: o.p.name,
+          label: o.p.label,
+          args: o.p.rawArgs,
+          result: o.clipped,
+          state: o.state,
+          durationMs: o.durationMs
         })
       } catch {
         /* 忽略事件回调自身异常 */
@@ -636,8 +653,8 @@ export async function chatCompletionStream(
 
       working.push({
         role: 'tool',
-        content: result,
-        tool_call_id: callId
+        content: o.result,
+        tool_call_id: o.p.callId
       } as unknown as ChatMessage)
     }
   }

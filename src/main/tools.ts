@@ -1,4 +1,4 @@
-import { exec } from 'child_process'
+import { exec, spawn, spawnSync } from 'child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, readdir } from 'fs'
 import { join } from 'path'
 import { promisify } from 'util'
@@ -111,16 +111,43 @@ function riskLabel(risk: ToolDefinition['risk']): string {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-async function fetchText(url: string, timeoutSec = 20): Promise<string> {
-  const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), timeoutSec * 1000)
-  try {
-    const res = await fetch(url, { signal: ctrl.signal })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    return await res.text()
-  } finally {
-    clearTimeout(timer)
+/** 把底层 cause code 透出到错误消息（如 fetch failed: ECONNRESET），便于定位真实原因 */
+function formatFetchError(e: unknown): Error {
+  const err = e as Error
+  const code = (err as { cause?: { code?: string } })?.cause?.code
+  if (code) return new Error(`${err.message}: ${code}`)
+  if (err?.name === 'AbortError') return new Error(`请求超时（${err.message || 'AbortError'}）`)
+  return err instanceof Error ? err : new Error(String(e))
+}
+
+/** 瞬时连接错误：连接重置 / socket 复用失败 / 管道破裂，重试一次成功率高 */
+function isRetryableFetchError(e: unknown): boolean {
+  const code = (e as { cause?: { code?: string } })?.cause?.code
+  return code === 'ECONNRESET' || code === 'UND_ERR_SOCKET' || code === 'EPIPE' || code === 'ETIMEDOUT'
+}
+
+async function fetchText(url: string, timeoutSec = 20, retries = 1): Promise<string> {
+  let lastErr: unknown
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), timeoutSec * 1000)
+    try {
+      const res = await fetch(url, { signal: ctrl.signal })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return await res.text()
+    } catch (e) {
+      lastErr = e
+      // 仅对瞬时连接错误重试；HTTP 状态错误、超时 abort 不重试
+      if (attempt < retries && isRetryableFetchError(e)) {
+        await sleep(500)
+        continue
+      }
+      throw formatFetchError(e)
+    } finally {
+      clearTimeout(timer)
+    }
   }
+  throw formatFetchError(lastErr)
 }
 
 /**
@@ -285,23 +312,90 @@ function readLedger(): Ledger {
 const DANGEROUS_SHELL_RE =
   /^\s*(rm\s+(-rf\s+)?\/|del\s+\/s\s+\/q\s+c:|format\s+c:|shutdown\b|reboot\b|rd\s+\/s\s+\/q\s+c:\\)/i
 
+const SHELL_TIMEOUT_MS = 15_000
+const SHELL_MAX_BUFFER = 2 * 1024 * 1024
+
 async function runCommand(command: string, cwd?: string): Promise<string> {
   if (DANGEROUS_SHELL_RE.test(command)) {
     return '[安全拦截] 该命令被判定为危险操作（格式化/删除系统盘/关机重启），已拒绝执行。'
   }
-  try {
-    const { stdout, stderr } = await execAsync(command, {
-      cwd: cwd || undefined,
-      timeout: 15_000,
-      maxBuffer: 2 * 1024 * 1024,
-      windowsHide: true
+  return new Promise((resolve) => {
+    const isWin = process.platform === 'win32'
+    let child: ReturnType<typeof spawn>
+    try {
+      child = isWin
+        ? spawn('cmd.exe', ['/c', command], { cwd: cwd || undefined, windowsHide: true })
+        : spawn(process.env.SHELL || '/bin/sh', ['-c', command], { cwd: cwd || undefined, detached: true })
+    } catch (e) {
+      resolve(`执行失败：${(e as Error).message}`)
+      return
+    }
+
+    let stdout = ''
+    let stderr = ''
+    let truncated = false
+    let settled = false
+
+    const append = (chunk: string, target: 'out' | 'err'): void => {
+      if (truncated) return
+      const current = target === 'out' ? stdout + chunk : stderr + chunk
+      if (current.length > SHELL_MAX_BUFFER) {
+        truncated = true
+        if (target === 'out') stdout = current.slice(0, SHELL_MAX_BUFFER)
+        else stderr = current.slice(0, SHELL_MAX_BUFFER)
+        return
+      }
+      if (target === 'out') stdout = current
+      else stderr = current
+    }
+
+    child.stdout?.setEncoding('utf8')
+    child.stderr?.setEncoding('utf8')
+    child.stdout?.on('data', (d: string) => append(d, 'out'))
+    child.stderr?.on('data', (d: string) => append(d, 'err'))
+
+    child.on('error', (e: Error) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(`执行失败：${e.message}`)
     })
-    const out = `${stdout || ''}${stderr ? '\n[stderr] ' + stderr : ''}`.trim()
-    return out.length > 4000 ? out.slice(0, 4000) + '\n…（输出过长已截断）' : (out || '（无输出）')
-  } catch (e) {
-    const err = e as { stdout?: string; stderr?: string; message?: string }
-    return `执行失败：${err.message ?? String(e)}${err.stdout ? '\n' + err.stdout : ''}${err.stderr ? '\n' + err.stderr : ''}`.slice(0, 4000)
-  }
+
+    // 超时杀整棵进程树：Windows 用 taskkill /T /F（带走管道产生的子进程），
+    // 避免只杀父进程后管道句柄不关、Promise 干等
+    const killTree = (): void => {
+      const pid = child.pid
+      if (!pid) return
+      if (isWin) {
+        try {
+          const r = spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, encoding: 'utf8' })
+          if (r.status !== 0) child.kill('SIGKILL')
+        } catch {
+          try { child.kill('SIGKILL') } catch { /* 已退出 */ }
+        }
+      } else {
+        try { process.kill(-pid, 'SIGKILL') } catch {
+          try { child.kill('SIGKILL') } catch { /* 已退出 */ }
+        }
+      }
+    }
+
+    const timer = setTimeout(() => killTree(), SHELL_TIMEOUT_MS)
+
+    child.on('close', (code, signal) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      let body = `${stdout}${stderr ? '\n[stderr] ' + stderr : ''}`.trim()
+      if (!body) body = signal ? `（进程被信号 ${signal} 终止）` : '（无输出）'
+      if (truncated) body += '\n…（输出过长已截断）'
+      // 与原 exec 行为对齐：非 0 退出码显式标注失败，模型可感知
+      if (typeof code === 'number' && code !== 0) {
+        body = `执行失败：exit=${code}\n${body}`
+      }
+      resolve(body.length > 4000 ? body.slice(0, 4000) + '\n…（输出过长已截断）' : body)
+    })
+  })
 }
 
 function notImplemented(name: string): (args: Record<string, unknown>, ctx?: ToolExecContext) => Promise<string> {
@@ -333,16 +427,8 @@ const BUILTIN_CORE: ToolDefinition[] = [
           m[1].replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim()
         )
         if (titles.length === 0) {
-          // 回退：DuckDuckGo Instant Answer
-          const json = await fetchText(`https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1`, 15)
-          try {
-            const d = JSON.parse(json)
-            const ab = d.AbstractText
-            const topics = (d.RelatedTopics ?? []).slice(0, 6).map((t: { Text?: string }) => t.Text).filter(Boolean)
-            return ab ? `摘要：${ab}\n\n相关话题：\n- ${topics.join('\n- ')}` : `未检索到摘要。建议：${topics.join('、') || '换个关键词'}`
-          } catch {
-            return '搜索服务暂不可用，请稍后再试。'
-          }
+          // 百度未返回可解析结果（反爬验证页/空页）：不再回退国内直连不通的 DuckDuckGo 干等
+          return '未解析到搜索结果（百度可能返回了验证页）。建议更换关键词，或用 fetch_url 直接访问目标网页。'
         }
         return `搜索结果（百度）：\n${titles.map((t, i) => `${i + 1}. ${t}`).join('\n')}`
       } catch (e) {
