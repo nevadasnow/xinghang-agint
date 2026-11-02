@@ -258,7 +258,9 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   const [cacheCount, setCacheCount] = useState(0)
   const [cacheBytes, setCacheBytes] = useState(0)
   /* ---------- 小米 MiMo 云端 TTS ---------- */
-  const [ttsProvider, setTtsProvider] = useState<'local' | 'mimo' | 'indextts'>(() => current?.ttsProvider ?? 'local')
+  const [ttsProvider, setTtsProvider] = useState<'local' | 'mimo' | 'indextts' | 'indextts2'>(
+    () => current?.ttsProvider ?? 'local'
+  )
   const [mimoTTSKey, setMimoTTSKey] = useState(() => current?.mimoTTSKey ?? '')
   const [mimoKeyLocked, setMimoKeyLocked] = useState(() => Boolean(current?.mimoTTSKey))
   const [mimoKeyVisible, setMimoKeyVisible] = useState(true)
@@ -278,6 +280,45 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   const [indexttsSTTEnabled, setIndexttsSTTEnabled] = useState(() => current?.indexttsSTTEnabled ?? false)
   const [indexttsSTTModelDir, setIndexttsSTTModelDir] = useState(() => current?.indexttsSTTModelDir ?? '')
   const [indexStatus, setIndexStatus] = useState<{ ok: boolean; message: string } | null>(null)
+  /* 1.5 引擎缺失时的下载安装 */
+  const [indexInstalling, setIndexInstalling] = useState(false)
+  const [indexInstallProg, setIndexInstallProg] = useState<{ message: string; percent: number } | null>(null)
+  /* ---------- IndexTTS2 独立服务（HTTP 7860） ---------- */
+  const [indextts2BaseURL, setIndextts2BaseURL] = useState(() => current?.indextts2BaseURL ?? 'http://127.0.0.1:7860')
+  const [indextts2Status, setIndextts2Status] = useState<{ ok: boolean; message: string } | null>(null)
+  /* IndexTTS2 缺失时的下载安装 / 服务启动 */
+  const [indextts2InstalledInfo, setIndextts2InstalledInfo] = useState<{ ok: boolean; message: string } | null>(null)
+  const [indextts2Installing, setIndextts2Installing] = useState(false)
+  const [indextts2InstallProg, setIndextts2InstallProg] = useState<{ message: string; percent: number } | null>(null)
+  /* IndexTTS2 情感与解码参数 */
+  const [indextts2EmoMode, setIndextts2EmoMode] = useState<number>(() => current?.indextts2EmoMode ?? 0)
+  const [indextts2EmoText, setIndextts2EmoText] = useState(() => current?.indextts2EmoText ?? '')
+  const [indextts2EmoWeight, setIndextts2EmoWeight] = useState(() => current?.indextts2EmoWeight ?? 0.65)
+  const [indextts2IntervalSilence, setIndextts2IntervalSilence] = useState(
+    () => current?.indextts2IntervalSilence ?? 200
+  )
+  const [indextts2AdvancedOpen, setIndextts2AdvancedOpen] = useState(false)
+  const [indextts2DoSample, setIndextts2DoSample] = useState<boolean>(
+    () => current?.indextts2DoSample ?? true
+  )
+  const [indextts2Temperature, setIndextts2Temperature] = useState(
+    () => current?.indextts2Temperature ?? 0.8
+  )
+  const [indextts2TopP, setIndextts2TopP] = useState(() => current?.indextts2TopP ?? 0.8)
+  const [indextts2TopK, setIndextts2TopK] = useState(() => current?.indextts2TopK ?? 30)
+  const [indextts2NumBeams, setIndextts2NumBeams] = useState(() => current?.indextts2NumBeams ?? 3)
+  const [indextts2LengthPenalty, setIndextts2LengthPenalty] = useState(
+    () => current?.indextts2LengthPenalty ?? 0
+  )
+  const [indextts2RepetitionPenalty, setIndextts2RepetitionPenalty] = useState(
+    () => current?.indextts2RepetitionPenalty ?? 10
+  )
+  const [indextts2MaxTextTokens, setIndextts2MaxTextTokens] = useState(
+    () => current?.indextts2MaxTextTokensPerSegment ?? 120
+  )
+  const [indextts2MaxMelTokens, setIndextts2MaxMelTokens] = useState(
+    () => current?.indextts2MaxMelTokens ?? 1500
+  )
   const [sttStatus, setSttStatus] = useState<{ ok: boolean; message: string } | null>(null)
   /* ---------- 常规设置：关闭行为 + 开机自启 ---------- */
   const [closeBehavior, setCloseBehavior] = useState<'ask' | 'tray' | 'quit'>(() => current?.closeBehavior ?? 'ask')
@@ -361,7 +402,21 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
       indexttsPitch,
       indexttsVolume,
       indexttsSTTEnabled,
-      indexttsSTTModelDir: indexttsSTTModelDir.trim()
+      indexttsSTTModelDir: indexttsSTTModelDir.trim(),
+      indextts2BaseURL: indextts2BaseURL.trim().replace(/\/+$/, ''),
+      indextts2EmoMode: indextts2EmoMode === 3 ? 3 : 0,
+      indextts2EmoText: indextts2EmoText.trim(),
+      indextts2EmoWeight,
+      indextts2IntervalSilence,
+      indextts2DoSample,
+      indextts2Temperature,
+      indextts2TopP,
+      indextts2TopK,
+      indextts2NumBeams,
+      indextts2LengthPenalty,
+      indextts2RepetitionPenalty,
+      indextts2MaxTextTokensPerSegment: indextts2MaxTextTokens,
+      indextts2MaxMelTokens
     })
   }
 
@@ -419,16 +474,89 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
       setIndexStatus(st)
       return
     }
+    if (ttsProvider === 'indextts2') {
+      const st = await window.shorekeeper.indextts2Status()
+      setTtsState(st.ok ? 'ok' : st.message || '连接失败')
+      setIndextts2Status(st)
+      return
+    }
     const r = await window.shorekeeper.ttsProbe()
     setTtsState(r.ok ? 'ok' : r.error || '连接失败')
   }
 
-  /** 引擎切到 IndexTTS 时自动检测一次就绪状态 */
+  /** 引擎切到 IndexTTS / IndexTTS2 时自动检测一次就绪状态 */
   useEffect(() => {
     if (ttsProvider === 'indextts') {
       void window.shorekeeper.indexttsStatus().then(setIndexStatus)
     }
+    if (ttsProvider === 'indextts2') {
+      void window.shorekeeper.indextts2Installed().then(setIndextts2InstalledInfo)
+      void window.shorekeeper.indextts2Status().then(setIndextts2Status)
+    }
   }, [ttsProvider])
+
+  /** 订阅两个引擎的安装进度，驱动按钮旁进度条 */
+  useEffect(() => {
+    const off2 = window.shorekeeper.onIndextts2InstallProgress((p) => {
+      setIndextts2InstallProg({ message: p.message, percent: p.percent })
+      if (p.stage === 'done' || p.stage === 'error') {
+        setIndextts2Installing(false)
+        if (p.stage === 'done') {
+          void window.shorekeeper.indextts2Installed().then(setIndextts2InstalledInfo)
+          void window.shorekeeper.indextts2Status().then(setIndextts2Status)
+        }
+      }
+    })
+    const off1 = window.shorekeeper.onIndexTtsInstallProgress((p) => {
+      setIndexInstallProg({ message: p.message, percent: p.percent })
+      if (p.stage === 'done' || p.stage === 'error') {
+        setIndexInstalling(false)
+        if (p.stage === 'done') void window.shorekeeper.indexttsStatus().then(setIndexStatus)
+      }
+    })
+    return () => {
+      off2()
+      off1()
+    }
+  }, [])
+
+  /** 点击「下载并安装 IndexTTS2」：仓库 + 依赖 + 权重（约 10GB，需较长时间） */
+  async function startIndextts2Install(): Promise<void> {
+    setIndextts2Installing(true)
+    setIndextts2InstallProg({ message: '准备下载…', percent: 0 })
+    try {
+      await window.shorekeeper.indextts2Install()
+    } catch {
+      setIndextts2InstallProg({ message: '安装失败，可稍后重试', percent: 0 })
+    } finally {
+      setIndextts2Installing(false)
+      void window.shorekeeper.indextts2Installed().then(setIndextts2InstalledInfo)
+      void window.shorekeeper.indextts2Status().then(setIndextts2Status)
+    }
+  }
+
+  /** 点击「启动服务」：后台拉起 IndexTTS2（重启电脑后无需手动跑 start_server.bat） */
+  async function startIndextts2Server(): Promise<void> {
+    const r = await window.shorekeeper.indextts2Start()
+    setIndextts2Status(r)
+    setTimeout(() => {
+      void window.shorekeeper.indextts2Status().then(setIndextts2Status)
+    }, 3000)
+  }
+
+  /** 点击「下载并安装 IndexTTS 1.5」：分片下载 + 校验 + 解压（约 1.5GB） */
+  async function startIndexTtsInstall(): Promise<void> {
+    setIndexInstalling(true)
+    setIndexInstallProg({ message: '准备下载…', percent: 0 })
+    try {
+      await window.shorekeeper.indexttsInstall()
+    } catch {
+      setIndexInstallProg({ message: '安装失败，可稍后重试', percent: 0 })
+    } finally {
+      setIndexInstalling(false)
+      void window.shorekeeper.indexttsStatus().then(setIndexStatus)
+    }
+  }
 
   /** 选择 IndexTTS 参考音频并写回配置 */
   async function pickIndexRef(): Promise<void> {
@@ -675,6 +803,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   const [defaultProfileId, setDefaultProfileId] = useState('')
   const [timeoutSec, setTimeoutSec] = useState(120)
   const [maxRetries, setMaxRetries] = useState(3)
+  const [maxToolRounds, setMaxToolRounds] = useState(6)
   const [ctxTokens, setCtxTokens] = useState(131072)
   const [maxTokens, setMaxTokens] = useState(4096)
   const [temperature, setTemperature] = useState(0.7)
@@ -861,6 +990,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
     setDefaultProfileId(current?.defaultProfileId ?? '')
     setTimeoutSec(current?.timeoutSec ?? 120)
     setMaxRetries(current?.maxRetries ?? 3)
+    setMaxToolRounds(typeof current?.maxToolRounds === 'number' ? current.maxToolRounds : 6)
     setCtxTokens(current?.contextWindowTokens ?? 131072)
     setMaxTokens(typeof current?.maxTokens === 'number' ? current.maxTokens : 4096)
     setTemperature(typeof current?.temperature === 'number' ? current.temperature : 0.7)
@@ -1106,6 +1236,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
         defaultProfileId,
         timeoutSec,
         maxRetries,
+        maxToolRounds,
         contextWindowTokens: ctxTokens,
         maxTokens,
         temperature
@@ -1540,6 +1671,10 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                       <input type="number" min={0} max={10} value={maxRetries} onChange={(e) => setMaxRetries(Number(e.target.value) || 0)} />
                     </label>
                     <label className="field">
+                      <span>工具调用轮次上限（0–8，复杂任务建议 6–8）</span>
+                      <input type="number" min={0} max={8} value={maxToolRounds} onChange={(e) => setMaxToolRounds(Math.min(8, Math.max(0, Number(e.target.value) || 0)))} />
+                    </label>
+                    <label className="field">
                       <span>上下文窗口（tokens）</span>
                       <input type="number" min={4096} value={ctxTokens} onChange={(e) => setCtxTokens(Number(e.target.value) || 131072)} />
                     </label>
@@ -1842,11 +1977,14 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                   <select
                     className="field-input"
                     value={ttsProvider}
-                    onChange={(e) => setTtsProvider(e.target.value as 'local' | 'mimo' | 'indextts')}
+                    onChange={(e) =>
+                      setTtsProvider(e.target.value as 'local' | 'mimo' | 'indextts' | 'indextts2')
+                    }
                   >
                     <option value="local">本地 GPT-SoVITS（免费、离线）</option>
                     <option value="mimo">小米 MiMo（云端、音色丰富）</option>
-                    <option value="indextts">IndexTTS 本地克隆（零样本音色克隆）</option>
+                    <option value="indextts">IndexTTS 1.5 本地克隆（零样本音色克隆）</option>
+                    <option value="indextts2">IndexTTS2 本地服务（新一代、情感更细）</option>
                   </select>
                 </label>
 
@@ -2065,6 +2203,27 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                       {indexStatus?.message ?? '正在检测引擎…'}
                     </div>
 
+                    {!indexStatus?.ok && (
+                      <div className="tts-install-box">
+                        <p className="appearance-hint">
+                          本机未检测到 IndexTTS 1.5 运行时，可点击下方按钮自动下载并安装（约 1.5GB，分片下载 + 校验 + 解压）。
+                        </p>
+                        {!indexInstalling && !indexInstallProg && (
+                          <button type="button" className="btn-ghost btn-sm" onClick={() => void startIndexTtsInstall()}>
+                            ⬇ 下载并安装 IndexTTS 1.5 引擎
+                          </button>
+                        )}
+                        {indexInstallProg && (
+                          <div className="tts-install-progress">
+                            <div className="tts-install-bar">
+                              <div className="tts-install-fill" style={{ width: `${Math.max(0, Math.min(100, indexInstallProg.percent))}%` }} />
+                            </div>
+                            <span className="tts-install-text">{indexInstallProg.message}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
 
                     <label className="field">
                       <span className="field-label">参考音频（决定克隆音色，必填；开关开启时随角色）</span>
@@ -2149,6 +2308,277 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                       以上调节输入后自动保存，切走或重开设置都不会丢。
                     </p>
 
+                  </>
+                ) : ttsProvider === 'indextts2' ? (
+                  <>
+                    <p className="appearance-hint">
+                      IndexTTS2 新一代本地服务（内置在项目 IndexTTSRuntime\IndexTTS2-studio，FastAPI HTTP
+                      协议）。首次使用请先下载安装（约 10GB，自动走 ModelScope / hf-mirror）；与内置 1.5
+                      完全独立，两套可随时切换。
+                    </p>
+
+                    <div className={'tts-state' + (indextts2Status?.ok ? ' ok' : ' bad')}>
+                      {indextts2Status?.message ?? '正在检测服务…'}
+                    </div>
+
+                    {indextts2InstalledInfo && !indextts2InstalledInfo.ok && (
+                      <div className="tts-install-box">
+                        <p className="appearance-hint">
+                          {indextts2InstalledInfo.message}。点击下方按钮将自动完成：下载仓库 → 安装 Python
+                          依赖（uv sync）→ 下载模型权重（约 10GB，自动走 ModelScope / hf-mirror）→ 启动服务。
+                        </p>
+                        {!indextts2Installing && !indextts2InstallProg && (
+                          <button type="button" className="btn-ghost btn-sm" onClick={() => void startIndextts2Install()}>
+                            ⬇ 下载并安装 IndexTTS2 引擎（约 10GB）
+                          </button>
+                        )}
+                        {indextts2InstallProg && (
+                          <div className="tts-install-progress">
+                            <div className="tts-install-bar">
+                              <div className="tts-install-fill" style={{ width: `${Math.max(0, Math.min(100, indextts2InstallProg.percent))}%` }} />
+                            </div>
+                            <span className="tts-install-text">{indextts2InstallProg.message}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {indextts2InstalledInfo?.ok && !indextts2Status?.ok && (
+                      <div className="tts-install-box">
+                        <p className="appearance-hint">引擎已安装但服务未运行，点击下方按钮后台启动（重启电脑后无需手动跑 start_server.bat）。</p>
+                        <button type="button" className="btn-ghost btn-sm" onClick={() => void startIndextts2Server()}>
+                          ▶ 启动 IndexTTS2 服务
+                        </button>
+                      </div>
+                    )}
+
+                    <label className="field">
+                      <span className="field-label">服务地址</span>
+                      <input
+                        className="field-input"
+                        value={indextts2BaseURL}
+                        spellCheck={false}
+                        placeholder="http://127.0.0.1:7860"
+                        onChange={(e) => {
+                          setIndextts2BaseURL(e.target.value)
+                          queueVoiceSave()
+                        }}
+                      />
+                    </label>
+
+                    {/* 情感控制 */}
+                    <label className="field">
+                      <span className="field-label">情感模式</span>
+                      <select
+                        className="field-input"
+                        value={indextts2EmoMode}
+                        onChange={(e) => {
+                          setIndextts2EmoMode(Number(e.target.value) === 3 ? 3 : 0)
+                          queueVoiceSave()
+                        }}
+                      >
+                        <option value={0}>沿用参考音频情感（默认）</option>
+                        <option value={3}>用文字描述情感（Qwen 模型解析）</option>
+                      </select>
+                    </label>
+                    {indextts2EmoMode === 3 && (
+                      <label className="field">
+                        <span className="field-label">情感描述（如：温柔带一点忧伤）</span>
+                        <input
+                          className="field-input"
+                          value={indextts2EmoText}
+                          spellCheck={false}
+                          placeholder="用一句话描述想要的语气与情绪"
+                          onChange={(e) => {
+                            setIndextts2EmoText(e.target.value)
+                            queueVoiceSave()
+                          }}
+                        />
+                      </label>
+                    )}
+                    <label className="field range-field">
+                      <span>情感强度：{indextts2EmoWeight.toFixed(2)}</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={indextts2EmoWeight}
+                        onChange={(e) => {
+                          setIndextts2EmoWeight(Number(e.target.value))
+                          queueVoiceSave()
+                        }}
+                      />
+                    </label>
+                    <label className="field range-field">
+                      <span>段间停顿：{indextts2IntervalSilence}ms</span>
+                      <input
+                        type="range"
+                        min={10}
+                        max={500}
+                        step={10}
+                        value={indextts2IntervalSilence}
+                        onChange={(e) => {
+                          setIndextts2IntervalSilence(Number(e.target.value))
+                          queueVoiceSave()
+                        }}
+                      />
+                    </label>
+
+                    {/* 高级解码参数 */}
+                    <button
+                      type="button"
+                      className="advanced-toggle"
+                      onClick={() => setIndextts2AdvancedOpen((v) => !v)}
+                    >
+                      {indextts2AdvancedOpen ? '▾' : '▸'} 高级参数
+                    </button>
+                    {indextts2AdvancedOpen && (
+                      <div className="advanced-box">
+                        <label className="field">
+                          <span className="field-label">启用采样（关闭=贪心，更稳定）</span>
+                          <select
+                            className="field-input"
+                            value={String(indextts2DoSample)}
+                            onChange={(e) => {
+                              setIndextts2DoSample(e.target.value === 'true')
+                              queueVoiceSave()
+                            }}
+                          >
+                            <option value="true">采样（默认）</option>
+                            <option value="false">贪心</option>
+                          </select>
+                        </label>
+                        <label className="field range-field">
+                          <span>温度：{indextts2Temperature.toFixed(2)}</span>
+                          <input
+                            type="range"
+                            min={0.1}
+                            max={2}
+                            step={0.05}
+                            value={indextts2Temperature}
+                            onChange={(e) => {
+                              setIndextts2Temperature(Number(e.target.value))
+                              queueVoiceSave()
+                            }}
+                          />
+                        </label>
+                        <label className="field range-field">
+                          <span>top_p：{indextts2TopP.toFixed(2)}</span>
+                          <input
+                            type="range"
+                            min={0.1}
+                            max={1}
+                            step={0.05}
+                            value={indextts2TopP}
+                            onChange={(e) => {
+                              setIndextts2TopP(Number(e.target.value))
+                              queueVoiceSave()
+                            }}
+                          />
+                        </label>
+                        <label className="field">
+                          <span className="field-label">top_k（1–100）</span>
+                          <input
+                            className="field-input"
+                            type="number"
+                            min={1}
+                            max={100}
+                            value={indextts2TopK}
+                            onChange={(e) => {
+                              setIndextts2TopK(Math.min(100, Math.max(1, Number(e.target.value) || 30)))
+                              queueVoiceSave()
+                            }}
+                          />
+                        </label>
+                        <label className="field">
+                          <span className="field-label">束搜索 beam 数（1–10）</span>
+                          <input
+                            className="field-input"
+                            type="number"
+                            min={1}
+                            max={10}
+                            value={indextts2NumBeams}
+                            onChange={(e) => {
+                              setIndextts2NumBeams(Math.min(10, Math.max(1, Number(e.target.value) || 3)))
+                              queueVoiceSave()
+                            }}
+                          />
+                        </label>
+                        <label className="field range-field">
+                          <span>长度惩罚：{indextts2LengthPenalty.toFixed(2)}</span>
+                          <input
+                            type="range"
+                            min={-10}
+                            max={10}
+                            step={0.1}
+                            value={indextts2LengthPenalty}
+                            onChange={(e) => {
+                              setIndextts2LengthPenalty(Number(e.target.value))
+                              queueVoiceSave()
+                            }}
+                          />
+                        </label>
+                        <label className="field range-field">
+                          <span>重复惩罚：{indextts2RepetitionPenalty.toFixed(2)}</span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={20}
+                            step={0.1}
+                            value={indextts2RepetitionPenalty}
+                            onChange={(e) => {
+                              setIndextts2RepetitionPenalty(Number(e.target.value))
+                              queueVoiceSave()
+                            }}
+                          />
+                        </label>
+                        <label className="field">
+                          <span className="field-label">单段文本 token 上限（20–1000）</span>
+                          <input
+                            className="field-input"
+                            type="number"
+                            min={20}
+                            max={1000}
+                            value={indextts2MaxTextTokens}
+                            onChange={(e) => {
+                              setIndextts2MaxTextTokens(
+                                Math.min(1000, Math.max(20, Number(e.target.value) || 120))
+                              )
+                              queueVoiceSave()
+                            }}
+                          />
+                        </label>
+                        <label className="field">
+                          <span className="field-label">最大 mel token（100–10000，音频长度上限）</span>
+                          <input
+                            className="field-input"
+                            type="number"
+                            min={100}
+                            max={10000}
+                            value={indextts2MaxMelTokens}
+                            onChange={(e) => {
+                              setIndextts2MaxMelTokens(
+                                Math.min(10000, Math.max(100, Number(e.target.value) || 1500))
+                              )
+                              queueVoiceSave()
+                            }}
+                          />
+                        </label>
+                        <p className="appearance-hint">
+                          调整后自动保存，参数变化会自动重新合成（不同参数的结果分别缓存）。
+                          出现电音或异常时，把这些值恢复默认即可。
+                        </p>
+                      </div>
+                    )}
+
+                    <p className="appearance-hint">
+                      参考音频复用上方「角色参考音频」与 IndexTTS 1.5
+                      的同一套配置，无需重复选择；切换角色时同样自动应用。
+                    </p>
+                    <p className="appearance-hint">
+                      引擎互斥已自动处理：切到 IndexTTS2 会停掉 1.5 常驻进程；切回 1.5
+                      会让服务卸载模型，避免两套模型同时占满 8GB 显存。
+                    </p>
                   </>
                 ) : (
                   <>

@@ -94,6 +94,28 @@ const api = {
   ttsCacheDeleteText: (text: string) => ipcRenderer.invoke('tts:cacheDeleteText', { text }),
   /** IndexTTS 本地引擎：就绪检测 */
   indexttsStatus: () => ipcRenderer.invoke('indextts:status'),
+  /** IndexTTS2 独立服务：健康检测（HTTP 7860） */
+  indextts2Status: () => ipcRenderer.invoke('indextts2:status'),
+  /** IndexTTS2 安装就绪检测（未安装时渲染层显示「下载并安装」按钮） */
+  indextts2Installed: () => ipcRenderer.invoke('indextts2:installed'),
+  /** 自动下载并安装 IndexTTS2（仓库 + 依赖 + 权重，需较长时间） */
+  indextts2Install: () => ipcRenderer.invoke('indextts2:install'),
+  /** 后台启动 IndexTTS2 服务（重启电脑后无需手动跑 start_server.bat） */
+  indextts2Start: () => ipcRenderer.invoke('indextts2:start'),
+  /** 订阅 IndexTTS2 安装进度 */
+  onIndextts2InstallProgress: (callback: (p: unknown) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, p: unknown) => callback(p)
+    ipcRenderer.on('indextts2:installProgress', listener)
+    return () => ipcRenderer.removeListener('indextts2:installProgress', listener)
+  },
+  /** 自动下载并安装 IndexTTS 1.5 运行时（分片下载 + 校验 + 解压） */
+  indexttsInstall: () => ipcRenderer.invoke('indextts:install'),
+  /** 订阅 IndexTTS 1.5 安装进度 */
+  onIndexTtsInstallProgress: (callback: (p: unknown) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, p: unknown) => callback(p)
+    ipcRenderer.on('indextts:installProgress', listener)
+    return () => ipcRenderer.removeListener('indextts:installProgress', listener)
+  },
   /** IndexTTS STT（语音识别）：faster-whisper 模型目录检测 */
   indexttsSttStatus: (modelDir: string) => ipcRenderer.invoke('indextts:sttStatus', modelDir),
   /** 选 IndexTTS 参考音频并写回配置，返回最新配置 */

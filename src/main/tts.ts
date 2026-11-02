@@ -297,19 +297,22 @@ export function ttsCacheStats(): { count: number; bytes: number } {
   let count = Object.keys(idx).length
   let bytes = Object.values(idx).reduce((sum, v) => sum + v.size, 0)
   // IndexTTS 引擎缓存：userData/tts-cache/indextts/*.wav（不入 index.json，按实际文件统计）
-  try {
-    const sub = join(ttsCacheDir(), 'indextts')
-    if (existsSync(sub)) {
-      for (const f of readdirSync(sub)) {
-        if (f.endsWith('.wav')) {
-          const st = statSync(join(sub, f))
-          count += 1
-          bytes += st.size
+  // IndexTTS2 独立服务缓存：userData/tts-cache/indextts2/*.wav
+  for (const subName of ['indextts', 'indextts2']) {
+    try {
+      const sub = join(ttsCacheDir(), subName)
+      if (existsSync(sub)) {
+        for (const f of readdirSync(sub)) {
+          if (f.endsWith('.wav')) {
+            const st = statSync(join(sub, f))
+            count += 1
+            bytes += st.size
+          }
         }
       }
+    } catch {
+      /* 目录不存在或读失败时忽略 */
     }
-  } catch {
-    /* 目录不存在或读失败时忽略 */
   }
   return { count, bytes }
 }

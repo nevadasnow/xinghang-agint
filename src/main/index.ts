@@ -24,7 +24,23 @@ import { ASSETS_DIR, CUSTOM_MEDIA_DIR, importMedia, listAssets, openAssetDirInSh
 import { approxTokens, relTimeLabel, trimHistory } from './history'
 import { renderProfileBlock, renderTaskBlock } from './facts'
 import { mimoProbe, probe, synthesize, synthesizeMiMo, ttsCacheClear, ttsCacheDeleteText, ttsCacheStats } from './tts'
-import { indexttsCacheDeleteText, indexttsStatus, indexttsSttStatus, indexttsSynthesize } from './indextts'
+import {
+  disposeIndexTts,
+  indexttsCacheDeleteText,
+  indexttsInstall,
+  indexttsStatus,
+  indexttsSttStatus,
+  indexttsSynthesize
+} from './indextts'
+import {
+  indextts2CacheDeleteText,
+  indextts2Install,
+  indextts2Installed,
+  indextts2Probe,
+  indextts2Synthesize,
+  indextts2Unload,
+  startIndexTts2Server
+} from './indextts2'
 import { listDir, readWorkspaceFile, revealInFolder, workspaceRoot } from './workspace'
 import {
   addMemory,
@@ -507,6 +523,7 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   defaultProfileId: cfg.defaultProfileId,
   timeoutSec: cfg.timeoutSec,
   maxRetries: cfg.maxRetries,
+  maxToolRounds: cfg.maxToolRounds,
   contextWindowTokens: cfg.contextWindowTokens,
   maxTokens: cfg.maxTokens,
   temperature: cfg.temperature,
@@ -532,6 +549,20 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   indexttsVolume: cfg.indexttsVolume,
   indexttsSTTEnabled: cfg.indexttsSTTEnabled,
   indexttsSTTModelDir: cfg.indexttsSTTModelDir,
+  indextts2BaseURL: cfg.indextts2BaseURL,
+  indextts2EmoMode: cfg.indextts2EmoMode,
+  indextts2EmoText: cfg.indextts2EmoText,
+  indextts2EmoWeight: cfg.indextts2EmoWeight,
+  indextts2IntervalSilence: cfg.indextts2IntervalSilence,
+  indextts2DoSample: cfg.indextts2DoSample,
+  indextts2Temperature: cfg.indextts2Temperature,
+  indextts2TopP: cfg.indextts2TopP,
+  indextts2TopK: cfg.indextts2TopK,
+  indextts2NumBeams: cfg.indextts2NumBeams,
+  indextts2LengthPenalty: cfg.indextts2LengthPenalty,
+  indextts2RepetitionPenalty: cfg.indextts2RepetitionPenalty,
+  indextts2MaxTextTokensPerSegment: cfg.indextts2MaxTextTokensPerSegment,
+  indextts2MaxMelTokens: cfg.indextts2MaxMelTokens,
   trayEnabled: cfg.trayEnabled,
   closeBehavior: cfg.closeBehavior,
   skipCloseConfirm: cfg.skipCloseConfirm,
@@ -1197,12 +1228,37 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   })
   }
   if (cfg.ttsProvider === 'indextts') {
-  return indexttsSynthesize({
-  text: payload?.text ?? '',
-  refAudio: roleRef || cfg.indexttsRefAudio,
-  device: cfg.indexttsDevice,
-  force: Boolean(payload?.force)
-  })
+    // 引擎互斥：让 IndexTTS2 服务先卸载模型释放显存，避免两套模型同时占满 8GB
+    await indextts2Unload(cfg.indextts2BaseURL)
+    return indexttsSynthesize({
+      text: payload?.text ?? '',
+      refAudio: roleRef || cfg.indexttsRefAudio,
+      device: cfg.indexttsDevice,
+      force: Boolean(payload?.force)
+    })
+  }
+  if (cfg.ttsProvider === 'indextts2') {
+    // 引擎互斥：停掉内置 1.5 常驻子进程释放显存
+    disposeIndexTts()
+    return indextts2Synthesize({
+      text: payload?.text ?? '',
+      refAudio: roleRef || cfg.indexttsRefAudio,
+      baseURL: cfg.indextts2BaseURL,
+      force: Boolean(payload?.force),
+      emoMode: cfg.indextts2EmoMode,
+      emoText: cfg.indextts2EmoText,
+      emoWeight: cfg.indextts2EmoWeight,
+      intervalSilence: cfg.indextts2IntervalSilence,
+      doSample: cfg.indextts2DoSample,
+      temperature: cfg.indextts2Temperature,
+      topP: cfg.indextts2TopP,
+      topK: cfg.indextts2TopK,
+      numBeams: cfg.indextts2NumBeams,
+      lengthPenalty: cfg.indextts2LengthPenalty,
+      repetitionPenalty: cfg.indextts2RepetitionPenalty,
+      maxTextTokensPerSegment: cfg.indextts2MaxTextTokensPerSegment,
+      maxMelTokens: cfg.indextts2MaxMelTokens
+    })
   }
   return synthesize(
   {
@@ -1219,6 +1275,7 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   ipcMain.handle('tts:probe', async () => {
   const cfg = loadConfig()
   if (cfg.ttsProvider === 'mimo') return mimoProbe(cfg.mimoTTSKey, cfg.mimoTTSBaseURL)
+  if (cfg.ttsProvider === 'indextts2') return indextts2Probe(cfg.indextts2BaseURL)
   return probe(cfg.ttsURL)
   })
   ipcMain.handle('tts:cacheStats', async () => ttsCacheStats())
@@ -1229,11 +1286,39 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
     if (cfg.ttsProvider === 'indextts' && cfg.indexttsRefAudio) {
       indexttsCacheDeleteText(payload?.text ?? '', cfg.indexttsRefAudio)
     }
+    if (cfg.ttsProvider === 'indextts2' && cfg.indexttsRefAudio) {
+      indextts2CacheDeleteText(payload?.text ?? '', cfg.indexttsRefAudio)
+    }
     return { ok: true }
   })
+  // ---------- IndexTTS2 独立服务（HTTP 7860） ----------
+  ipcMain.handle('indextts2:status', async () => {
+    const cfg = loadConfig()
+    return indextts2Probe(cfg.indextts2BaseURL)
+  })
+  /** 安装就绪检测（文件层面，未安装时渲染层显示「下载并安装」按钮） */
+  ipcMain.handle('indextts2:installed', async () => indextts2Installed())
+  /** 自动下载并安装 IndexTTS2（仓库 + 依赖 + 权重） */
+  ipcMain.handle('indextts2:install', async () => {
+    const win = mainWindowRef
+    const result = await indextts2Install((p) => {
+      if (win && !win.webContents.isDestroyed()) win.webContents.send('indextts2:installProgress', p)
+    })
+    return result
+  })
+  /** 后台启动 IndexTTS2 服务 */
+  ipcMain.handle('indextts2:start', async () => startIndexTts2Server())
   // ---------- IndexTTS 本地引擎（参照 D:\shorekeeper-agent 移植） ----------
   ipcMain.handle('indextts:status', async () => indexttsStatus())
   ipcMain.handle('indextts:sttStatus', async (_e, modelDir: string) => indexttsSttStatus(modelDir))
+  /** 自动下载并安装 IndexTTS 1.5 运行时 */
+  ipcMain.handle('indextts:install', async () => {
+    const win = mainWindowRef
+    const result = await indexttsInstall((p) => {
+      if (win && !win.webContents.isDestroyed()) win.webContents.send('indextts:installProgress', p)
+    })
+    return result
+  })
   /** 选 IndexTTS 参考音频（wav/mp3），写回配置并返回最新配置 */
   ipcMain.handle('indextts:pickRef', async () => {
   const win = mainWindowRef

@@ -4230,6 +4230,40 @@ html[data-theme='dark'] .rail-hint:hover {
   color: var(--danger);
 }
 
+/* 引擎缺失时的下载安装区 */
+.tts-install-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line, rgba(128, 128, 128, 0.35));
+  border-radius: 8px;
+}
+
+.tts-install-progress {
+  margin-top: 8px;
+}
+
+.tts-install-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(128, 128, 128, 0.18);
+  overflow: hidden;
+}
+
+.tts-install-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent, #4f8cff);
+  transition: width 0.3s ease;
+}
+
+.tts-install-text {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+  word-break: break-all;
+}
+
 .tts-cache-row {
   display: flex;
   align-items: center;

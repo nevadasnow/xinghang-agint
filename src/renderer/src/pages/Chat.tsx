@@ -237,7 +237,7 @@ function Chat({
   const ttsAudioRef = reactExports.useRef(null);
   function playTtsResult(dataUrl) {
     const a = new Audio(dataUrl);
-    if (config?.ttsProvider === "indextts") {
+    if (config?.ttsProvider === "indextts" || config?.ttsProvider === "indextts2") {
       a.playbackRate = Math.min(2, Math.max(0.5, config.indexttsSpeed ?? 1));
       a.volume = Math.min(1, Math.max(0, (config.indexttsVolume ?? 100) / 100));
     }
@@ -584,8 +584,8 @@ function Chat({
       autoRead.speak(
         assistant.content,
         {
-          rate: config?.ttsProvider === "indextts" ? config.indexttsSpeed : void 0,
-          volume: config?.ttsProvider === "indextts" ? (config.indexttsVolume ?? 100) / 100 : void 0,
+          rate: config?.ttsProvider === "indextts" || config?.ttsProvider === "indextts2" ? config.indexttsSpeed : void 0,
+          volume: config?.ttsProvider === "indextts" || config?.ttsProvider === "indextts2" ? (config.indexttsVolume ?? 100) / 100 : void 0,
           refAudio: getTtsRefForRole(meta?.agentRole ?? role.id)
         }
       );
@@ -643,7 +643,7 @@ function Chat({
           return;
         }
         const a = new Audio(r2.dataUrl);
-        if (config?.ttsProvider === "indextts") {
+        if (config?.ttsProvider === "indextts" || config?.ttsProvider === "indextts2") {
           a.playbackRate = Math.min(2, Math.max(0.5, config.indexttsSpeed ?? 1));
           a.volume = Math.min(1, Math.max(0, (config.indexttsVolume ?? 100) / 100));
         }

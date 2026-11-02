@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'child_process'
-import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync } from 'fs'
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, unlinkSync } from 'fs'
 import { createHash } from 'crypto'
+import { once } from 'events'
 import { dirname, join, resolve } from 'path'
 import { app } from 'electron'
 import { cleanForSpeech, refFingerprint } from './tts'
@@ -276,4 +277,180 @@ export function indexttsCacheDeleteText(text: string, refAudio: string): void {
 /** 进程清理（应用退出时调用） */
 export function disposeIndexTts(): void {
   stopWorker()
+}
+
+/* ================= 1.5 引擎缺失时的自动下载安装（机制移植自 D:\Shorekeeper-Agent-0.22.0） ================= */
+
+export interface IndexTtsInstallProgress {
+  stage: 'prepare' | 'download' | 'verify' | 'extract' | 'done' | 'error'
+  message: string
+  percent: number
+  receivedBytes?: number
+  totalBytes?: number
+}
+
+/** 1.5 运行时安装清单（旧应用同款 release，分片 + sha256 校验） */
+const DEFAULT_MANIFEST_URL =
+  'https://github.com/ArayaTouka1/SHOREKEEPER-AGENT/releases/download/indextts-runtime-v1.5/indextts-runtime-manifest.json'
+
+const INSTALL_UA = `Shorekeeper-Agent/${app.getVersion?.() || 'dev'}`
+
+/** GET 一个完整 buffer（3 次重试） */
+async function requestBuffer(url: string): Promise<Buffer> {
+  let lastError: unknown
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const res = await fetch(url, { headers: { 'User-Agent': INSTALL_UA } })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return Buffer.from(await res.arrayBuffer())
+    } catch (error) {
+      lastError = error
+      if (attempt < 3) await new Promise((done) => setTimeout(done, attempt * 1500))
+    }
+  }
+  throw new Error(`读取安装清单失败（已重试 3 次）：${lastError instanceof Error ? lastError.message : String(lastError)}`)
+}
+
+/** 分片下载：支持 Range 断点续传、60s 无数据中断、3 次重试、大小校验 */
+async function downloadFile(url: string, output: string, expectedBytes: number, onBytes: (n: number) => void): Promise<void> {
+  let lastError: unknown
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const existing = existsSync(output) ? statSync(output).size : 0
+    if (existing > expectedBytes) rmSync(output, { force: true })
+    const offset = existsSync(output) ? statSync(output).size : 0
+    const controller = new AbortController()
+    let idleTimer: NodeJS.Timeout | undefined
+    const resetIdleTimer = () => {
+      if (idleTimer) clearTimeout(idleTimer)
+      idleTimer = setTimeout(() => controller.abort(new Error('下载连接 60 秒无数据')), 60_000)
+    }
+    try {
+      resetIdleTimer()
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': INSTALL_UA,
+          ...(offset > 0 ? { Range: `bytes=${offset}-` } : {})
+        }
+      })
+      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
+      const append = offset > 0 && res.status === 206
+      if (offset > 0 && !append) rmSync(output, { force: true })
+      const file = createWriteStream(output, { flags: append ? 'a' : 'w' })
+      const reader = res.body.getReader()
+      try {
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          resetIdleTimer()
+          const chunk = Buffer.from(value)
+          if (!file.write(chunk)) await once(file, 'drain')
+          onBytes(chunk.length)
+        }
+        await new Promise<void>((resolveClose, reject) => file.end((error: Error | null) => (error ? reject(error) : resolveClose())))
+      } catch (error) {
+        file.destroy()
+        throw error
+      }
+      if (statSync(output).size !== expectedBytes) {
+        throw new Error(`文件大小不完整：${statSync(output).size}/${expectedBytes}`)
+      }
+      return
+    } catch (error) {
+      lastError = error
+      if (attempt < 3) await new Promise((done) => setTimeout(done, attempt * 2000))
+    } finally {
+      if (idleTimer) clearTimeout(idleTimer)
+    }
+  }
+  throw new Error(`分片下载失败（已重试 3 次，可再次点击继续）：${lastError instanceof Error ? lastError.message : String(lastError)}`)
+}
+
+/** 文件 sha256 */
+function sha256(path: string): Promise<string> {
+  return new Promise((resolveHash, reject) => {
+    const hash = createHash('sha256')
+    const stream = createReadStream(path)
+    stream.on('data', (chunk) => hash.update(chunk))
+    stream.on('end', () => resolveHash(hash.digest('hex')))
+    stream.on('error', reject)
+  })
+}
+
+/** 运行一个命令（窗口隐藏，非 0 退出码抛错） */
+function runCommand(command: string, args: string[]): Promise<void> {
+  return new Promise((resolveRun, reject) => {
+    const proc = spawn(command, args, { windowsHide: true })
+    let stderr = ''
+    proc.stderr.on('data', (chunk) => {
+      stderr = (stderr + chunk.toString()).slice(-4000)
+    })
+    proc.on('error', reject)
+    proc.on('exit', (code) => (code === 0 ? resolveRun() : reject(new Error(`${command} 执行失败（${code}）：${stderr}`))))
+  })
+}
+
+/**
+ * 下载并安装 IndexTTS 1.5 运行时：
+ * 读取 manifest → 分片下载（断点续传 + sha256 校验）→ copy /b 合并 → tar 解压到 IndexTTSRuntime。
+ * 安装完成后与 indexTtsStatus() 的就绪检测直接衔接。
+ */
+export async function indexttsInstall(report: (p: IndexTtsInstallProgress) => void): Promise<{ ok: boolean; message: string; installDir: string }> {
+  const installRoot = runtimeInstallRoot()
+  const workDir = join(installRoot, '.installer')
+  const archive = join(workDir, 'indextts-runtime.tar.gz')
+  try {
+    mkdirSync(workDir, { recursive: true })
+    report({ stage: 'prepare', message: '正在读取 IndexTTS 1.5 安装清单…', percent: 1 })
+    const manifest = JSON.parse((await requestBuffer(DEFAULT_MANIFEST_URL)).toString('utf8')) as {
+      parts?: { name: string; bytes: number; sha256: string; url: string }[]
+      archiveBytes?: number
+      archiveSha256?: string
+    }
+    if (!manifest.parts?.length || !manifest.archiveSha256) throw new Error('IndexTTS 1.5 安装清单格式无效')
+    const totalBytes = manifest.parts.reduce((sum, part) => sum + part.bytes, 0)
+    let receivedBytes = 0
+    for (let i = 0; i < manifest.parts.length; i += 1) {
+      const part = manifest.parts[i]
+      const partPath = join(workDir, part.name)
+      if (!existsSync(partPath) || statSync(partPath).size !== part.bytes || (await sha256(partPath)) !== part.sha256.toLowerCase()) {
+        if (existsSync(partPath) && statSync(partPath).size === part.bytes) rmSync(partPath, { force: true })
+        const resumedBytes = existsSync(partPath) ? statSync(partPath).size : 0
+        receivedBytes += resumedBytes
+        await downloadFile(part.url, partPath, part.bytes, (bytes) => {
+          receivedBytes += bytes
+          report({
+            stage: 'download',
+            message: `正在下载 IndexTTS 1.5 引擎（${i + 1}/${manifest.parts!.length}）${resumedBytes ? '，已从断点续传' : ''}…`,
+            percent: Math.min(88, Math.round((receivedBytes / totalBytes) * 88)),
+            receivedBytes,
+            totalBytes
+          })
+        })
+        if ((await sha256(partPath)) !== part.sha256.toLowerCase()) throw new Error(`下载校验失败：${part.name}`)
+      } else {
+        receivedBytes += part.bytes
+      }
+    }
+    report({ stage: 'verify', message: '正在合并并校验安装包…', percent: 90, receivedBytes, totalBytes })
+    rmSync(archive, { force: true })
+    await runCommand('cmd.exe', ['/d', '/c', 'copy', '/b', ...manifest.parts.map((p) => join(workDir, p.name)).join('+')])
+    if (statSync(archive).size !== manifest.archiveBytes || (await sha256(archive)) !== manifest.archiveSha256.toLowerCase()) {
+      throw new Error('IndexTTS 1.5 完整安装包校验失败')
+    }
+    report({ stage: 'extract', message: '正在解压到软件安装目录，请稍候…', percent: 94, receivedBytes, totalBytes })
+    mkdirSync(installRoot, { recursive: true })
+    await runCommand('tar.exe', ['-xzf', archive, '-C', installRoot])
+    const repo = join(installRoot, 'index-tts')
+    const python = join(installRoot, 'python313', 'python.exe')
+    if (!existsSync(python) || !existsSync(join(repo, 'checkpoints_1_5', 'gpt.pth'))) {
+      throw new Error('解压完成，但运行时文件不完整')
+    }
+    rmSync(workDir, { recursive: true, force: true })
+    report({ stage: 'done', message: `IndexTTS 1.5 已安装到 ${installRoot}`, percent: 100, receivedBytes, totalBytes })
+    return { ok: true, message: `IndexTTS 1.5 已安装到 ${installRoot}`, installDir: installRoot }
+  } catch (error) {
+    report({ stage: 'error', message: `IndexTTS 1.5 安装失败：${error instanceof Error ? error.message : String(error)}`, percent: 0 })
+    throw error
+  }
 }

@@ -97,6 +97,28 @@ export interface ShorekeeperApi {
   ttsPickRef: () => Promise<ConfigInfo>
   ttsCacheStats: () => Promise<{ count: number; bytes: number }>
   indexttsStatus: () => Promise<{ ok: boolean; message: string; paths?: { installDir: string; python: string; repo: string; runner: string; modelDir: string } }>
+  indextts2Status: () => Promise<{ ok: boolean; modelLoaded?: boolean; message: string }>
+  indextts2Installed: () => Promise<{ ok: boolean; message: string; installDir: string }>
+  indextts2Install: () => Promise<{ ok: boolean; message: string; installDir: string }>
+  indextts2Start: () => Promise<{ ok: boolean; message: string }>
+  onIndextts2InstallProgress: (callback: (p: {
+    stage: 'prepare' | 'repo' | 'deps' | 'weights' | 'verify' | 'start' | 'done' | 'error'
+    message: string
+    percent: number
+    file?: string
+    done?: number
+    total?: number
+    bytes?: number
+    totalBytes?: number
+  }) => void) => () => void
+  indexttsInstall: () => Promise<{ ok: boolean; message: string; installDir: string }>
+  onIndexTtsInstallProgress: (callback: (p: {
+    stage: 'prepare' | 'download' | 'verify' | 'extract' | 'done' | 'error'
+    message: string
+    percent: number
+    receivedBytes?: number
+    totalBytes?: number
+  }) => void) => () => void
   indexttsSttStatus: (modelDir: string) => Promise<{ ok: boolean; message: string }>
   indexttsPickRef: () => Promise<import('../../shared/types').ConfigInfo>
   ttsCacheClear: () => Promise<void>

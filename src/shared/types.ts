@@ -257,6 +257,8 @@ export interface LlmConfig {
   defaultProfileId: string
   timeoutSec: number
   maxRetries: number
+  /** 单轮对话内工具调用循环上限（0–8，默认 6；防止无限工具循环） */
+  maxToolRounds: number
   contextWindowTokens: number
   /** 单次回复最大 Token 数（max_tokens；0=不限制，沿用接口默认） */
   maxTokens: number
@@ -277,8 +279,8 @@ export interface LlmConfig {
   ttsRefAudio: string
   /** 参考音频对应文本（prompt_text，建议填；填错会明显影响音质） */
   ttsPromptText: string
-  /** 语音合成引擎：local=本地 GPT-SoVITS；mimo=小米 MiMo 云端 TTS */
-  ttsProvider: 'local' | 'mimo' | 'indextts'
+  /** 语音合成引擎：local=本地 GPT-SoVITS；mimo=小米 MiMo 云端 TTS；indextts=IndexTTS 1.5 本地引擎；indextts2=IndexTTS2 独立 HTTP 服务 */
+  ttsProvider: 'local' | 'mimo' | 'indextts' | 'indextts2'
   /** 小米 MiMo API Key（enc 加密存储） */
   mimoTTSKey: string
   /** 小米 MiMo 模型：mimo-v2.5-tts（预置音色）/ mimo-v2.5-tts-voiceclone（音色克隆） */
@@ -305,6 +307,34 @@ export interface LlmConfig {
   indexttsSTTEnabled: boolean
   /** STT：faster-whisper 本地模型目录 */
   indexttsSTTModelDir: string
+  /** IndexTTS2 独立服务地址（FastAPI，默认 127.0.0.1:7860）；参考音频复用 indexttsRefAudio */
+  indextts2BaseURL: string
+  /** 情感模式：0=沿用参考音频情感；3=用情感文本描述（Qwen 模型解析） */
+  indextts2EmoMode: number
+  /** 情感描述文本（emoMode=3 时生效） */
+  indextts2EmoText: string
+  /** 情感强度 0–1（默认 0.65） */
+  indextts2EmoWeight: number
+  /** 段间停顿毫秒，服务端限定 10–500（默认 200） */
+  indextts2IntervalSilence: number
+  /** 高级：是否采样（false=贪心） */
+  indextts2DoSample: boolean
+  /** 高级：采样温度 */
+  indextts2Temperature: number
+  /** 高级：top_p 核采样 */
+  indextts2TopP: number
+  /** 高级：top_k 候选数 */
+  indextts2TopK: number
+  /** 高级：束搜索 beam 数 */
+  indextts2NumBeams: number
+  /** 高级：长度惩罚 */
+  indextts2LengthPenalty: number
+  /** 高级：重复惩罚（该模型默认 10.0） */
+  indextts2RepetitionPenalty: number
+  /** 高级：单段最大文本 token 数 */
+  indextts2MaxTextTokensPerSegment: number
+  /** 高级：最大 mel token 数（音频长度上限） */
+  indextts2MaxMelTokens: number
 
   /** F4：关闭窗口时隐藏到托盘而不退出 */
   trayEnabled: boolean
@@ -345,6 +375,8 @@ export interface ConfigInfo {
   defaultProfileId: string
   timeoutSec: number
   maxRetries: number
+  /** 单轮对话内工具调用循环上限（0–8，默认 6） */
+  maxToolRounds: number
   contextWindowTokens: number
   /** 单次回复最大 Token 数（max_tokens；0=不限制） */
   maxTokens: number
@@ -363,8 +395,8 @@ export interface ConfigInfo {
   ttsRefAudio: string
   /** 参考音频对应文本 */
   ttsPromptText: string
-  /** 语音合成引擎：local=本地 GPT-SoVITS；mimo=小米 MiMo 云端 TTS */
-  ttsProvider: 'local' | 'mimo' | 'indextts'
+  /** 语音合成引擎：local=本地 GPT-SoVITS；mimo=小米 MiMo 云端 TTS；indextts=IndexTTS 1.5 本地引擎；indextts2=IndexTTS2 独立 HTTP 服务 */
+  ttsProvider: 'local' | 'mimo' | 'indextts' | 'indextts2'
   /** 小米 MiMo API Key（渲染层只拿掩码） */
   mimoTTSKey: string
   /** 小米 MiMo 模型 */
@@ -391,6 +423,34 @@ export interface ConfigInfo {
   indexttsSTTEnabled: boolean
   /** STT：faster-whisper 本地模型目录 */
   indexttsSTTModelDir: string
+  /** IndexTTS2 独立服务地址（FastAPI，默认 127.0.0.1:7860）；参考音频复用 indexttsRefAudio */
+  indextts2BaseURL: string
+  /** 情感模式：0=沿用参考音频情感；3=用情感文本描述（Qwen 模型解析） */
+  indextts2EmoMode: number
+  /** 情感描述文本（emoMode=3 时生效） */
+  indextts2EmoText: string
+  /** 情感强度 0–1（默认 0.65） */
+  indextts2EmoWeight: number
+  /** 段间停顿毫秒，服务端限定 10–500（默认 200） */
+  indextts2IntervalSilence: number
+  /** 高级：是否采样（false=贪心） */
+  indextts2DoSample: boolean
+  /** 高级：采样温度 */
+  indextts2Temperature: number
+  /** 高级：top_p 核采样 */
+  indextts2TopP: number
+  /** 高级：top_k 候选数 */
+  indextts2TopK: number
+  /** 高级：束搜索 beam 数 */
+  indextts2NumBeams: number
+  /** 高级：长度惩罚 */
+  indextts2LengthPenalty: number
+  /** 高级：重复惩罚（该模型默认 10.0） */
+  indextts2RepetitionPenalty: number
+  /** 高级：单段最大文本 token 数 */
+  indextts2MaxTextTokensPerSegment: number
+  /** 高级：最大 mel token 数（音频长度上限） */
+  indextts2MaxMelTokens: number
 
   /** F4：关闭窗口时隐藏到托盘而不退出 */
   trayEnabled: boolean

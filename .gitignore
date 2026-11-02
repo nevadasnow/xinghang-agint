@@ -16,6 +16,9 @@ IndexTTSRuntime/
 # 打包产物
 release/
 
+# 历史验证图（ECharts 体积优化时的验证产物，临时文件不入库）
+verify-charts.png
+
 # 用户资产：背景音乐、素材库、开屏动画视频（个人素材，不入库）
 背景音乐/
 素材库/

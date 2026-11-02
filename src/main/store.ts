@@ -88,6 +88,7 @@ export const DEFAULT_CONFIG: LlmConfig = {
   defaultProfileId: '',
   timeoutSec: 120,
   maxRetries: 3,
+  maxToolRounds: 6,
   contextWindowTokens: 131072,
   maxTokens: 4096,
   temperature: 0.7,
@@ -113,6 +114,20 @@ export const DEFAULT_CONFIG: LlmConfig = {
   indexttsVolume: 100,
   indexttsSTTEnabled: false,
   indexttsSTTModelDir: '',
+  indextts2BaseURL: 'http://127.0.0.1:7860',
+  indextts2EmoMode: 0,
+  indextts2EmoText: '',
+  indextts2EmoWeight: 0.65,
+  indextts2IntervalSilence: 200,
+  indextts2DoSample: true,
+  indextts2Temperature: 0.8,
+  indextts2TopP: 0.8,
+  indextts2TopK: 30,
+  indextts2NumBeams: 3,
+  indextts2LengthPenalty: 0.0,
+  indextts2RepetitionPenalty: 10.0,
+  indextts2MaxTextTokensPerSegment: 120,
+  indextts2MaxMelTokens: 1500,
   trayEnabled: true,
   closeBehavior: 'ask',
   skipCloseConfirm: false,
@@ -198,6 +213,11 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
     typeof src.maxRetries === 'number' && Number.isFinite(src.maxRetries)
       ? Math.max(0, Math.min(10, Math.round(src.maxRetries)))
       : DEFAULT_CONFIG.maxRetries
+  // 工具循环上限：0–8，非法/缺失回落默认 6
+  const maxToolRounds =
+    typeof src.maxToolRounds === 'number' && Number.isFinite(src.maxToolRounds)
+      ? Math.max(0, Math.min(8, Math.round(src.maxToolRounds)))
+      : DEFAULT_CONFIG.maxToolRounds
   const contextWindowTokens =
     typeof src.contextWindowTokens === 'number' && Number.isFinite(src.contextWindowTokens) && src.contextWindowTokens > 0
       ? Math.round(src.contextWindowTokens)
@@ -258,6 +278,7 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
     defaultProfileId,
     timeoutSec,
     maxRetries,
+    maxToolRounds,
     contextWindowTokens,
     maxTokens,
     temperature,
@@ -270,7 +291,10 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
       typeof src.ttsURL === 'string' && src.ttsURL.trim() ? src.ttsURL.trim() : DEFAULT_CONFIG.ttsURL,
     ttsRefAudio: typeof src.ttsRefAudio === 'string' ? src.ttsRefAudio.trim() : '',
     ttsPromptText: typeof src.ttsPromptText === 'string' ? src.ttsPromptText.trim() : '',
-    ttsProvider: src.ttsProvider === 'mimo' || src.ttsProvider === 'indextts' ? src.ttsProvider : 'local',
+    ttsProvider:
+      src.ttsProvider === 'mimo' || src.ttsProvider === 'indextts' || src.ttsProvider === 'indextts2'
+        ? src.ttsProvider
+        : 'local',
     mimoTTSKey: typeof src.mimoTTSKey === 'string' ? src.mimoTTSKey.trim() : '',
     mimoTTSModel:
       typeof src.mimoTTSModel === 'string' && src.mimoTTSModel.trim()
@@ -296,6 +320,67 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
     indexttsVolume: typeof src.indexttsVolume === 'number' ? src.indexttsVolume : 100,
     indexttsSTTEnabled: Boolean(src.indexttsSTTEnabled),
     indexttsSTTModelDir: typeof src.indexttsSTTModelDir === 'string' ? src.indexttsSTTModelDir.trim() : '',
+    indextts2BaseURL:
+      typeof src.indextts2BaseURL === 'string' && src.indextts2BaseURL.trim()
+        ? src.indextts2BaseURL.trim().replace(/\/+$/, '')
+        : DEFAULT_CONFIG.indextts2BaseURL,
+    indextts2EmoMode: src.indextts2EmoMode === 3 ? 3 : 0,
+    indextts2EmoText: typeof src.indextts2EmoText === 'string' ? src.indextts2EmoText.trim() : '',
+    indextts2EmoWeight:
+      typeof src.indextts2EmoWeight === 'number' && src.indextts2EmoWeight >= 0 && src.indextts2EmoWeight <= 1
+        ? src.indextts2EmoWeight
+        : DEFAULT_CONFIG.indextts2EmoWeight,
+    indextts2IntervalSilence:
+      typeof src.indextts2IntervalSilence === 'number' &&
+      src.indextts2IntervalSilence >= 10 &&
+      src.indextts2IntervalSilence <= 500
+        ? Math.round(src.indextts2IntervalSilence)
+        : DEFAULT_CONFIG.indextts2IntervalSilence,
+    indextts2DoSample: Boolean(src.indextts2DoSample),
+    indextts2Temperature:
+      typeof src.indextts2Temperature === 'number' &&
+      src.indextts2Temperature > 0 &&
+      src.indextts2Temperature <= 2
+        ? src.indextts2Temperature
+        : DEFAULT_CONFIG.indextts2Temperature,
+    indextts2TopP:
+      typeof src.indextts2TopP === 'number' && src.indextts2TopP > 0 && src.indextts2TopP <= 1
+        ? src.indextts2TopP
+        : DEFAULT_CONFIG.indextts2TopP,
+    indextts2TopK:
+      typeof src.indextts2TopK === 'number' && src.indextts2TopK >= 1 && src.indextts2TopK <= 100
+        ? Math.round(src.indextts2TopK)
+        : DEFAULT_CONFIG.indextts2TopK,
+    indextts2NumBeams:
+      typeof src.indextts2NumBeams === 'number' &&
+      src.indextts2NumBeams >= 1 &&
+      src.indextts2NumBeams <= 10
+        ? Math.round(src.indextts2NumBeams)
+        : DEFAULT_CONFIG.indextts2NumBeams,
+    indextts2LengthPenalty:
+      typeof src.indextts2LengthPenalty === 'number' &&
+      src.indextts2LengthPenalty >= -10 &&
+      src.indextts2LengthPenalty <= 10
+        ? src.indextts2LengthPenalty
+        : DEFAULT_CONFIG.indextts2LengthPenalty,
+    indextts2RepetitionPenalty:
+      typeof src.indextts2RepetitionPenalty === 'number' &&
+      src.indextts2RepetitionPenalty >= 0 &&
+      src.indextts2RepetitionPenalty <= 20
+        ? src.indextts2RepetitionPenalty
+        : DEFAULT_CONFIG.indextts2RepetitionPenalty,
+    indextts2MaxTextTokensPerSegment:
+      typeof src.indextts2MaxTextTokensPerSegment === 'number' &&
+      src.indextts2MaxTextTokensPerSegment >= 20 &&
+      src.indextts2MaxTextTokensPerSegment <= 1000
+        ? Math.round(src.indextts2MaxTextTokensPerSegment)
+        : DEFAULT_CONFIG.indextts2MaxTextTokensPerSegment,
+    indextts2MaxMelTokens:
+      typeof src.indextts2MaxMelTokens === 'number' &&
+      src.indextts2MaxMelTokens >= 100 &&
+      src.indextts2MaxMelTokens <= 10000
+        ? Math.round(src.indextts2MaxMelTokens)
+        : DEFAULT_CONFIG.indextts2MaxMelTokens,
     trayEnabled: src.trayEnabled !== false,
     closeBehavior: src.closeBehavior === 'tray' || src.closeBehavior === 'quit' ? src.closeBehavior : 'ask',
     skipCloseConfirm: Boolean(src.skipCloseConfirm),
