@@ -239,7 +239,7 @@ export default function MemoryPage({ onHome, onChat, onTasks, onOpenSettings, on
         </header>
 
         {/* P1 自动记忆（对话自动积累） */}
-        <section className="page-card memory-page-body">
+        <section className="page-card memory-page-auto">
           <div className="memory-auto-head">
             <div className="memory-auto-title">自动记忆</div>
             <span className="memory-auto-tag">对话自动积累 · 全局共享 · 设置内可关</span>

@@ -18,8 +18,8 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px 26px;
+  gap: clamp(10px, 1.1vw, 14px);
+  padding: clamp(14px, 2.2vw, 26px);
   overflow-y: auto;
   position: relative;
   z-index: 1;
@@ -550,12 +550,17 @@
 
 /* ==================== 记忆库页 ==================== */
 .memory-page-body {
-  flex: 1;
-  min-height: 0;
+  /* 自然文档流：高度随内容走，整页由 .page-main 统一滚动，不再嵌套内部滚动 */
+  flex: 0 0 auto;
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-width: 760px;
+}
+
+.memory-page-auto {
+  flex: 0 0 auto;
+  width: 100%;
 }
 
 .memory-intro {
@@ -607,9 +612,7 @@
 }
 
 .memory-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -733,7 +736,8 @@
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
-@media (max-width: 640px) {
+/* 侧栏占宽后，视口 900px 以下单列更稳妥 */
+@media (max-width: 900px) {
   .memory-auto-facts {
     grid-template-columns: 1fr;
   }
@@ -911,6 +915,41 @@
   flex: none;
   font-size: 11px;
   color: var(--text-3);
+}
+
+/* 长内容/长英文单词防撑破卡片 */
+.memory-auto-item-content {
+  overflow-wrap: anywhere;
+}
+
+/* 窄窗口响应式：标题、卡片内边距与操作区 */
+@media (max-width: 760px) {
+  .page-title {
+    font-size: 19px;
+  }
+  .page-sub {
+    font-size: 12px;
+  }
+  .page-card {
+    padding: 13px 14px;
+    border-radius: 12px;
+  }
+  .memory-auto-head {
+    gap: 6px;
+  }
+  .memory-item-foot {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .memory-item-actions {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-end;
+  }
+  /* 极窄时提交按钮拉满，更容易点 */
+  .memory-add-btn {
+    align-self: stretch;
+  }
 }
 
 .agent-hero-ops {
