@@ -15,8 +15,8 @@ import {
 } from 'electron'
 import type { WebContents } from 'electron'
 import { pathToFileURL } from 'node:url'
-import { basename, join, resolve, sep } from 'path'
-import { existsSync } from 'node:fs'
+import { basename, dirname, join, resolve, sep } from 'path'
+import { existsSync, mkdirSync } from 'node:fs'
 import { copyFile, readFile, stat, writeFile } from 'node:fs/promises'
 import { buildSystemPrompt, type AgentRoleId } from './prompts'
 import { getUsageStats, recordUsage, resetUsageStats } from './usage'
@@ -224,8 +224,8 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   const MAX_TEXT_FILE_SIZE = 512 * 1024 // 512KB
   
   // ---------- 背景音乐曲库 ----------
-  /** 曲库目录：工程根/背景音乐（用户可自行放入 mp3/wav/m4a/flac/ogg） */
-  export const MUSIC_DIR = join(app.getAppPath(), '背景音乐')
+  /** 曲库目录：开发态=工程根/背景音乐；打包态=exe 同级/背景音乐（用户可自行放入 mp3/wav/m4a/flac/ogg） */
+  export const MUSIC_DIR = join(app.isPackaged ? dirname(process.execPath) : app.getAppPath(), '背景音乐')
   const MUSIC_EXTS = new Set(['.mp3', '.wav', '.m4a', '.flac', '.ogg', '.aac', '.webm'])
   const MUSIC_MIME: Record<string, string> = {
   '.mp3': 'audio/mpeg',
@@ -1469,6 +1469,8 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   }
 
   app.whenReady().then(() => {
+  // 确保曲库目录存在（打包态为 exe 同级，首次启动创建）
+  try { mkdirSync(MUSIC_DIR, { recursive: true }) } catch { /* 只读场景忽略 */ }
   registerAllTools()
   registerMediaProtocol()
   registerMusicProtocol()

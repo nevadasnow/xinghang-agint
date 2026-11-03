@@ -1,15 +1,17 @@
 import { app, shell } from 'electron'
-import { join } from 'path'
+import { dirname, join } from 'path'
 import { copyFile, mkdir, readdir, stat } from 'fs/promises'
 
 /**
  * 媒体素材库：头像 / 背景卡 / 开屏视频 / 界面背景共用。
- *  - 素材库目录：工程根/素材库（用户可直接放入文件，也便于打开）
+ *  - 素材库目录：开发态=工程根/素材库；打包态=exe 同级/素材库（用户可直接放入文件，也便于打开）
  *  - 自定义媒体目录：userData/custom-media（「选择文件，不导入素材库」时复制到此，持久可用）
  * 统一通过 skmedia:// 协议读取（local=素材库 / ext=自定义媒体）。
  */
 
-export const ASSETS_DIR = join(app.getAppPath(), '素材库')
+/** 打包态应用资源写目录（exe 同级），避免写入只读的 app.asar */
+export const appDataRoot = app.isPackaged ? dirname(process.execPath) : app.getAppPath()
+export const ASSETS_DIR = join(appDataRoot, '素材库')
 export const CUSTOM_MEDIA_DIR = join(app.getPath('userData'), 'custom-media')
 
 export const IMG_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.svg', '.avif', '.ico'])
