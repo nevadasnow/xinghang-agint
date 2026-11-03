@@ -282,14 +282,22 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   const [indexStatus, setIndexStatus] = useState<{ ok: boolean; message: string } | null>(null)
   /* 1.5 引擎缺失时的下载安装 */
   const [indexInstalling, setIndexInstalling] = useState(false)
-  const [indexInstallProg, setIndexInstallProg] = useState<{ message: string; percent: number } | null>(null)
+  const [indexInstallProg, setIndexInstallProg] = useState<{
+    stage: 'prepare' | 'download' | 'verify' | 'extract' | 'done' | 'error'
+    message: string
+    percent: number
+  } | null>(null)
   /* ---------- IndexTTS2 独立服务（HTTP 7860） ---------- */
   const [indextts2BaseURL, setIndextts2BaseURL] = useState(() => current?.indextts2BaseURL ?? 'http://127.0.0.1:7860')
   const [indextts2Status, setIndextts2Status] = useState<{ ok: boolean; message: string } | null>(null)
   /* IndexTTS2 缺失时的下载安装 / 服务启动 */
   const [indextts2InstalledInfo, setIndextts2InstalledInfo] = useState<{ ok: boolean; message: string } | null>(null)
   const [indextts2Installing, setIndextts2Installing] = useState(false)
-  const [indextts2InstallProg, setIndextts2InstallProg] = useState<{ message: string; percent: number } | null>(null)
+  const [indextts2InstallProg, setIndextts2InstallProg] = useState<{
+    stage: 'prepare' | 'repo' | 'deps' | 'weights' | 'verify' | 'start' | 'done' | 'error'
+    message: string
+    percent: number
+  } | null>(null)
   /* IndexTTS2 情感与解码参数 */
   const [indextts2EmoMode, setIndextts2EmoMode] = useState<number>(() => current?.indextts2EmoMode ?? 0)
   const [indextts2EmoText, setIndextts2EmoText] = useState(() => current?.indextts2EmoText ?? '')
@@ -498,7 +506,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   /** 订阅两个引擎的安装进度，驱动按钮旁进度条 */
   useEffect(() => {
     const off2 = window.shorekeeper.onIndextts2InstallProgress((p) => {
-      setIndextts2InstallProg({ message: p.message, percent: p.percent })
+      setIndextts2InstallProg({ stage: p.stage, message: p.message, percent: p.percent })
       if (p.stage === 'done' || p.stage === 'error') {
         setIndextts2Installing(false)
         if (p.stage === 'done') {
@@ -508,7 +516,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
       }
     })
     const off1 = window.shorekeeper.onIndexTtsInstallProgress((p) => {
-      setIndexInstallProg({ message: p.message, percent: p.percent })
+      setIndexInstallProg({ stage: p.stage, message: p.message, percent: p.percent })
       if (p.stage === 'done' || p.stage === 'error') {
         setIndexInstalling(false)
         if (p.stage === 'done') void window.shorekeeper.indexttsStatus().then(setIndexStatus)
@@ -523,11 +531,12 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   /** 点击「下载并安装 IndexTTS2」：仓库 + 依赖 + 权重（约 10GB，需较长时间） */
   async function startIndextts2Install(): Promise<void> {
     setIndextts2Installing(true)
-    setIndextts2InstallProg({ message: '准备下载…', percent: 0 })
+    setIndextts2InstallProg({ stage: 'prepare', message: '准备下载…', percent: 0 })
     try {
       await window.shorekeeper.indextts2Install()
     } catch {
-      setIndextts2InstallProg({ message: '安装失败，可稍后重试', percent: 0 })
+      // 具体失败原因由进度事件（stage=error）带回，此处仅兜底避免覆盖
+      setIndextts2InstallProg((prev) => prev ?? { stage: 'error', message: '安装失败，可稍后重试', percent: 0 })
     } finally {
       setIndextts2Installing(false)
       void window.shorekeeper.indextts2Installed().then(setIndextts2InstalledInfo)
@@ -544,14 +553,15 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
     }, 3000)
   }
 
-  /** 点击「下载并安装 IndexTTS 1.5」：分片下载 + 校验 + 解压（约 1.5GB） */
+  /** 点击「下载并安装 IndexTTS 1.5」：分片下载 + 校验 + 解压（约 4.4GB） */
   async function startIndexTtsInstall(): Promise<void> {
     setIndexInstalling(true)
-    setIndexInstallProg({ message: '准备下载…', percent: 0 })
+    setIndexInstallProg({ stage: 'prepare', message: '准备下载…', percent: 0 })
     try {
       await window.shorekeeper.indexttsInstall()
     } catch {
-      setIndexInstallProg({ message: '安装失败，可稍后重试', percent: 0 })
+      // 具体失败原因由进度事件（stage=error）带回，此处仅兜底避免覆盖
+      setIndexInstallProg((prev) => prev ?? { stage: 'error', message: '安装失败，可稍后重试', percent: 0 })
     } finally {
       setIndexInstalling(false)
       void window.shorekeeper.indexttsStatus().then(setIndexStatus)
@@ -2206,20 +2216,32 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                     {!indexStatus?.ok && (
                       <div className="tts-install-box">
                         <p className="appearance-hint">
-                          本机未检测到 IndexTTS 1.5 运行时，可点击下方按钮自动下载并安装（约 1.5GB，分片下载 + 校验 + 解压）。
+                          本机未检测到 IndexTTS 1.5 运行时，可点击下方按钮自动下载并安装（约 4.4GB，分片下载 + 校验 + 解压）。
                         </p>
-                        {!indexInstalling && !indexInstallProg && (
-                          <button type="button" className="btn-ghost btn-sm" onClick={() => void startIndexTtsInstall()}>
-                            ⬇ 下载并安装 IndexTTS 1.5 引擎
-                          </button>
-                        )}
-                        {indexInstallProg && (
+                        {indexInstallProg && indexInstallProg.stage !== 'error' && (
                           <div className="tts-install-progress">
                             <div className="tts-install-bar">
                               <div className="tts-install-fill" style={{ width: `${Math.max(0, Math.min(100, indexInstallProg.percent))}%` }} />
                             </div>
                             <span className="tts-install-text">{indexInstallProg.message}</span>
                           </div>
+                        )}
+                        {indexInstallProg?.stage === 'error' && (
+                          <p className="tts-install-error">{indexInstallProg.message}</p>
+                        )}
+                        {!indexInstalling &&
+                          indexInstallProg?.stage !== 'prepare' &&
+                          indexInstallProg?.stage !== 'download' &&
+                          indexInstallProg?.stage !== 'verify' &&
+                          indexInstallProg?.stage !== 'extract' && (
+                            <button type="button" className="btn-ghost btn-sm" onClick={() => void startIndexTtsInstall()}>
+                              {indexInstallProg?.stage === 'error'
+                                ? '↻ 重新下载并安装 IndexTTS 1.5 引擎'
+                                : '⬇ 下载并安装 IndexTTS 1.5 引擎'}
+                            </button>
+                          )}
+                        {indexInstallProg?.stage === 'error' && (
+                          <p className="appearance-hint">已下载的分片会自动续传，重新安装时无需再次下载 4.4GB。</p>
                         )}
                       </div>
                     )}
@@ -2327,12 +2349,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                           {indextts2InstalledInfo.message}。点击下方按钮将自动完成：下载仓库 → 安装 Python
                           依赖（uv sync）→ 下载模型权重（约 10GB，自动走 ModelScope / hf-mirror）→ 启动服务。
                         </p>
-                        {!indextts2Installing && !indextts2InstallProg && (
-                          <button type="button" className="btn-ghost btn-sm" onClick={() => void startIndextts2Install()}>
-                            ⬇ 下载并安装 IndexTTS2 引擎（约 10GB）
-                          </button>
-                        )}
-                        {indextts2InstallProg && (
+                        {indextts2InstallProg && indextts2InstallProg.stage !== 'error' && (
                           <div className="tts-install-progress">
                             <div className="tts-install-bar">
                               <div className="tts-install-fill" style={{ width: `${Math.max(0, Math.min(100, indextts2InstallProg.percent))}%` }} />
@@ -2340,6 +2357,22 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                             <span className="tts-install-text">{indextts2InstallProg.message}</span>
                           </div>
                         )}
+                        {indextts2InstallProg?.stage === 'error' && (
+                          <p className="tts-install-error">{indextts2InstallProg.message}</p>
+                        )}
+                        {!indextts2Installing &&
+                          indextts2InstallProg?.stage !== 'prepare' &&
+                          indextts2InstallProg?.stage !== 'repo' &&
+                          indextts2InstallProg?.stage !== 'deps' &&
+                          indextts2InstallProg?.stage !== 'weights' &&
+                          indextts2InstallProg?.stage !== 'verify' &&
+                          indextts2InstallProg?.stage !== 'start' && (
+                            <button type="button" className="btn-ghost btn-sm" onClick={() => void startIndextts2Install()}>
+                              {indextts2InstallProg?.stage === 'error'
+                                ? '↻ 重新下载并安装 IndexTTS2 引擎'
+                                : '⬇ 下载并安装 IndexTTS2 引擎（约 10GB）'}
+                            </button>
+                          )}
                       </div>
                     )}
                     {indextts2InstalledInfo?.ok && !indextts2Status?.ok && (

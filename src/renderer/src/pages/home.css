@@ -4264,6 +4264,19 @@ html[data-theme='dark'] .rail-hint:hover {
   word-break: break-all;
 }
 
+/* 安装失败原因（红色警示，点击重试按钮保留） */
+.tts-install-error {
+  margin-top: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--danger, #e5484d);
+  background: color-mix(in srgb, var(--danger, #e5484d) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger, #e5484d) 30%, transparent);
+  border-radius: 6px;
+  word-break: break-all;
+}
+
 .tts-cache-row {
   display: flex;
   align-items: center;
