@@ -391,8 +391,37 @@ function runCommand(command: string, args: string[]): Promise<void> {
 }
 
 /**
+ * 按顺序流式合并分片文件。
+ * 不用 cmd 的 `copy /b a+b+c`：无目标参数时 copy 会把结果写回第一个分片并在非交互环境挂起/失败，
+ * 且不同机器行为不一致；流式合并不依赖外部命令、无覆盖提示，大文件也不占内存。
+ */
+function mergePartFiles(parts: string[], out: string): Promise<void> {
+  return new Promise((resolveMerge, rejectMerge) => {
+    const ws = createWriteStream(out)
+    let idx = 0
+    const nextPart = (): void => {
+      if (idx >= parts.length) {
+        ws.end()
+        return
+      }
+      const rs = createReadStream(parts[idx])
+      idx += 1
+      rs.on('error', (err) => {
+        ws.destroy()
+        rejectMerge(err)
+      })
+      rs.on('end', nextPart)
+      rs.pipe(ws, { end: false })
+    }
+    ws.on('error', rejectMerge)
+    ws.on('finish', resolveMerge)
+    nextPart()
+  })
+}
+
+/**
  * 下载并安装 IndexTTS 1.5 运行时：
- * 读取 manifest → 分片下载（断点续传 + sha256 校验）→ copy /b 合并 → tar 解压到 IndexTTSRuntime。
+ * 读取 manifest → 分片下载（断点续传 + sha256 校验）→ 流式合并 → tar 解压到 IndexTTSRuntime。
  * 安装完成后与 indexTtsStatus() 的就绪检测直接衔接。
  */
 export async function indexttsInstall(report: (p: IndexTtsInstallProgress) => void): Promise<{ ok: boolean; message: string; installDir: string }> {
@@ -434,7 +463,10 @@ export async function indexttsInstall(report: (p: IndexTtsInstallProgress) => vo
     }
     report({ stage: 'verify', message: '正在合并并校验安装包…', percent: 90, receivedBytes, totalBytes })
     rmSync(archive, { force: true })
-    await runCommand('cmd.exe', ['/d', '/c', 'copy', '/b', ...manifest.parts.map((p) => join(workDir, p.name)).join('+')])
+    await mergePartFiles(
+      manifest.parts.map((p) => join(workDir, p.name)),
+      archive
+    )
     if (statSync(archive).size !== manifest.archiveBytes || (await sha256(archive)) !== manifest.archiveSha256.toLowerCase()) {
       throw new Error('IndexTTS 1.5 完整安装包校验失败')
     }
