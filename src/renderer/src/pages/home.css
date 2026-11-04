@@ -4256,12 +4256,28 @@ html[data-theme='dark'] .rail-hint:hover {
   transition: width 0.3s ease;
 }
 
+.tts-install-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
 .tts-install-text {
   display: block;
-  margin-top: 6px;
   font-size: 12px;
   color: var(--text-2);
   word-break: break-all;
+}
+
+.tts-install-pct {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent, #4f8cff);
+  white-space: nowrap;
 }
 
 /* 安装失败原因（红色警示，点击重试按钮保留） */

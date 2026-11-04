@@ -2223,7 +2223,10 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                             <div className="tts-install-bar">
                               <div className="tts-install-fill" style={{ width: `${Math.max(0, Math.min(100, indexInstallProg.percent))}%` }} />
                             </div>
-                            <span className="tts-install-text">{indexInstallProg.message}</span>
+                            <div className="tts-install-meta">
+                              <span className="tts-install-text">{indexInstallProg.message}</span>
+                              <span className="tts-install-pct">{Math.round(indexInstallProg.percent)}%</span>
+                            </div>
                           </div>
                         )}
                         {indexInstallProg?.stage === 'error' && (
@@ -2354,7 +2357,10 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                             <div className="tts-install-bar">
                               <div className="tts-install-fill" style={{ width: `${Math.max(0, Math.min(100, indextts2InstallProg.percent))}%` }} />
                             </div>
-                            <span className="tts-install-text">{indextts2InstallProg.message}</span>
+                            <div className="tts-install-meta">
+                              <span className="tts-install-text">{indextts2InstallProg.message}</span>
+                              <span className="tts-install-pct">{Math.round(indextts2InstallProg.percent)}%</span>
+                            </div>
                           </div>
                         )}
                         {indextts2InstallProg?.stage === 'error' && (
