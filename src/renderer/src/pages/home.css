@@ -4280,6 +4280,18 @@ html[data-theme='dark'] .rail-hint:hover {
   white-space: nowrap;
 }
 
+.tts-install-alt {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.tts-install-alt a {
+  color: var(--accent, #4f8cff);
+  text-decoration: underline;
+  word-break: break-all;
+}
+
 /* 安装失败原因（红色警示，点击重试按钮保留） */
 .tts-install-error {
   margin-top: 8px;

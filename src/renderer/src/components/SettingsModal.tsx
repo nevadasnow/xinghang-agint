@@ -2244,7 +2244,19 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                             </button>
                           )}
                         {indexInstallProg?.stage === 'error' && (
-                          <p className="appearance-hint">已下载的分片会自动续传，重新安装时无需再次下载 4.4GB。</p>
+                          <>
+                            <p className="appearance-hint">已下载的分片会自动续传，重新安装时无需再次下载 4.4GB。</p>
+                            <p className="tts-install-alt">
+                              下载异常？可前往下载页手动下载后放入安装目录：{' '}
+                              <a
+                                href="https://github.com/ArayaTouka1/SHOREKEEPER-AGENT/releases/tag/indextts-runtime-v1.5"
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                IndexTTS 1.5 下载页
+                              </a>
+                            </p>
+                          </>
                         )}
                       </div>
                     )}
@@ -2364,7 +2376,19 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                           </div>
                         )}
                         {indextts2InstallProg?.stage === 'error' && (
-                          <p className="tts-install-error">{indextts2InstallProg.message}</p>
+                          <>
+                            <p className="tts-install-error">{indextts2InstallProg.message}</p>
+                            <p className="tts-install-alt">
+                              下载异常？可前往项目页手动获取：{' '}
+                              <a href="https://github.com/lfandrh/indextts2-studio" target="_blank" rel="noreferrer">
+                                IndexTTS2 仓库
+                              </a>
+                              {' / '}
+                              <a href="https://modelscope.cn/models/IndexTeam/IndexTTS-2" target="_blank" rel="noreferrer">
+                                模型权重（ModelScope）
+                              </a>
+                            </p>
+                          </>
                         )}
                         {!indextts2Installing &&
                           indextts2InstallProg?.stage !== 'prepare' &&
