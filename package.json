@@ -45,6 +45,12 @@
       "out/**/*",
       "package.json"
     ],
+    "extraResources": [
+      {
+        "from": "resources/indextts",
+        "to": "indextts"
+      }
+    ],
     "asar": true,
     "win": {
       "target": [

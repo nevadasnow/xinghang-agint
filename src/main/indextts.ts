@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'child_process'
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, unlinkSync } from 'fs'
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'fs'
 import { createHash } from 'crypto'
 import { once } from 'events'
 import { dirname, join, resolve } from 'path'
@@ -293,77 +293,153 @@ export interface IndexTtsInstallProgress {
 const DEFAULT_MANIFEST_URL =
   'https://github.com/ArayaTouka1/SHOREKEEPER-AGENT/releases/download/indextts-runtime-v1.5/indextts-runtime-manifest.json'
 
-const INSTALL_UA = `Shorekeeper-Agent/${app.getVersion?.() || 'dev'}`
+/**
+ * 下载源：官方 GitHub 直连优先，失败自动切换国内加速镜像。
+ * 镜像前缀 + 原 https://github.com/... 完整 URL 即代理转发地址（各镜像均支持 Range 续传转发）。
+ */
+const DOWNLOAD_BASES = [
+  '',
+  'https://ghfast.top/',
+  'https://gh-proxy.com/',
+  'https://mirror.ghproxy.com/'
+]
 
-/** GET 一个完整 buffer（3 次重试） */
-async function requestBuffer(url: string): Promise<Buffer> {
-  let lastError: unknown
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    try {
-      const res = await fetch(url, { headers: { 'User-Agent': INSTALL_UA } })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      return Buffer.from(await res.arrayBuffer())
-    } catch (error) {
-      lastError = error
-      if (attempt < 3) await new Promise((done) => setTimeout(done, attempt * 1500))
+/** 生成候选下载地址：官方在前，镜像依次回退 */
+function candidateUrls(url: string): string[] {
+  const list: string[] = []
+  for (const base of DOWNLOAD_BASES) {
+    if (base === '') {
+      list.push(url)
+    } else if (url.startsWith('https://github.com/')) {
+      list.push(base + url)
+    } else {
+      list.push(url)
     }
   }
-  throw new Error(`读取安装清单失败（已重试 3 次）：${lastError instanceof Error ? lastError.message : String(lastError)}`)
+  return list
 }
 
-/** 分片下载：支持 Range 断点续传、60s 无数据中断、3 次重试、大小校验 */
-async function downloadFile(url: string, output: string, expectedBytes: number, onBytes: (n: number) => void): Promise<void> {
+const INSTALL_UA = `Shorekeeper-Agent/${app.getVersion?.() || 'dev'}`
+
+/** GET 一个完整 buffer（多源 × 每源 3 次重试，10s 连接超时） */
+async function requestBuffer(url: string): Promise<Buffer> {
+  const candidates = candidateUrls(url)
   let lastError: unknown
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const existing = existsSync(output) ? statSync(output).size : 0
-    if (existing > expectedBytes) rmSync(output, { force: true })
-    const offset = existsSync(output) ? statSync(output).size : 0
-    const controller = new AbortController()
-    let idleTimer: NodeJS.Timeout | undefined
-    const resetIdleTimer = () => {
-      if (idleTimer) clearTimeout(idleTimer)
-      idleTimer = setTimeout(() => controller.abort(new Error('下载连接 60 秒无数据')), 60_000)
-    }
-    try {
-      resetIdleTimer()
-      const res = await fetch(url, {
-        signal: controller.signal,
-        headers: {
-          'User-Agent': INSTALL_UA,
-          ...(offset > 0 ? { Range: `bytes=${offset}-` } : {})
-        }
-      })
-      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
-      const append = offset > 0 && res.status === 206
-      if (offset > 0 && !append) rmSync(output, { force: true })
-      const file = createWriteStream(output, { flags: append ? 'a' : 'w' })
-      const reader = res.body.getReader()
+  for (const cand of candidates) {
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
-        for (;;) {
-          const { done, value } = await reader.read()
-          if (done) break
-          resetIdleTimer()
-          const chunk = Buffer.from(value)
-          if (!file.write(chunk)) await once(file, 'drain')
-          onBytes(chunk.length)
-        }
-        await new Promise<void>((resolveClose, reject) => file.end((error: Error | null) => (error ? reject(error) : resolveClose())))
+        const res = await fetch(cand, {
+          headers: { 'User-Agent': INSTALL_UA },
+          signal: AbortSignal.timeout(30_000)
+        })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        return Buffer.from(await res.arrayBuffer())
       } catch (error) {
-        file.destroy()
-        throw error
+        lastError = error
+        if (attempt < 3) await new Promise((done) => setTimeout(done, attempt * 1200))
       }
-      if (statSync(output).size !== expectedBytes) {
-        throw new Error(`文件大小不完整：${statSync(output).size}/${expectedBytes}`)
-      }
-      return
-    } catch (error) {
-      lastError = error
-      if (attempt < 3) await new Promise((done) => setTimeout(done, attempt * 2000))
-    } finally {
-      if (idleTimer) clearTimeout(idleTimer)
     }
   }
-  throw new Error(`分片下载失败（已重试 3 次，可再次点击继续）：${lastError instanceof Error ? lastError.message : String(lastError)}`)
+  throw new Error(`读取安装清单失败（已重试 ${candidates.length * 3} 次，可再次点击继续）：${lastError instanceof Error ? lastError.message : String(lastError)}`)
+}
+
+/** 分片下载：多源回退 + Range 断点续传 + 60s 无数据中断 + 每源 3 次重试 + 大小校验 */
+async function downloadFile(url: string, output: string, expectedBytes: number, onBytes: (n: number) => void): Promise<void> {
+  const candidates = candidateUrls(url)
+  let lastError: unknown
+  for (const cand of candidates) {
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      const existing = existsSync(output) ? statSync(output).size : 0
+      if (existing > expectedBytes) rmSync(output, { force: true })
+      const offset = existsSync(output) ? statSync(output).size : 0
+      const controller = new AbortController()
+      let idleTimer: NodeJS.Timeout | undefined
+      const resetIdleTimer = () => {
+        if (idleTimer) clearTimeout(idleTimer)
+        idleTimer = setTimeout(() => controller.abort(new Error('下载连接 60 秒无数据')), 60_000)
+      }
+      try {
+        resetIdleTimer()
+        const res = await fetch(cand, {
+          signal: controller.signal,
+          headers: {
+            'User-Agent': INSTALL_UA,
+            ...(offset > 0 ? { Range: `bytes=${offset}-` } : {})
+          }
+        })
+        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
+        const append = offset > 0 && res.status === 206
+        if (offset > 0 && !append) rmSync(output, { force: true })
+        const file = createWriteStream(output, { flags: append ? 'a' : 'w' })
+        const reader = res.body.getReader()
+        try {
+          for (;;) {
+            const { done, value } = await reader.read()
+            if (done) break
+            resetIdleTimer()
+            const chunk = Buffer.from(value)
+            if (!file.write(chunk)) await once(file, 'drain')
+            onBytes(chunk.length)
+          }
+          await new Promise<void>((resolveClose, reject) => file.end((error: Error | null) => (error ? reject(error) : resolveClose())))
+        } catch (error) {
+          file.destroy()
+          throw error
+        }
+        if (statSync(output).size !== expectedBytes) {
+          throw new Error(`文件大小不完整：${statSync(output).size}/${expectedBytes}`)
+        }
+        return
+      } catch (error) {
+        lastError = error
+        if (attempt < 3) await new Promise((done) => setTimeout(done, attempt * 2000))
+      } finally {
+        if (idleTimer) clearTimeout(idleTimer)
+      }
+    }
+  }
+  throw new Error(`分片下载失败（已重试 ${candidates.length * 3} 次，可再次点击继续）：${lastError instanceof Error ? lastError.message : String(lastError)}`)
+}
+
+/** 安装清单（loadManifest 已保证 parts 非空、archiveSha256 存在） */
+type IndexTtsManifest = {
+  parts: { name: string; bytes: number; sha256: string; url: string }[]
+  archiveBytes?: number
+  archiveSha256: string
+}
+
+/**
+ * 读取安装清单：优先用 .installer 下的本地缓存（上次下载成功已落盘），
+ * 无缓存或缓存损坏才联网拉取（多源回退），成功后写入缓存。
+ * 这样即使网络不可用，只要分片已完整，重试也能跳过联网直接合并解压。
+ */
+async function loadManifest(workDir: string): Promise<IndexTtsManifest> {
+  const cached = join(workDir, 'indextts-runtime-manifest.json')
+  if (existsSync(cached)) {
+    try {
+      const m = JSON.parse(readFileSync(cached, 'utf8')) as {
+        parts?: { name: string; bytes: number; sha256: string; url: string }[]
+        archiveBytes?: number
+        archiveSha256?: string
+      }
+      if (m.parts?.length && m.archiveSha256) return m as unknown as IndexTtsManifest
+    } catch {
+      /* 缓存损坏则重新下载 */
+    }
+  }
+  const manifest = JSON.parse((await requestBuffer(DEFAULT_MANIFEST_URL)).toString('utf8')) as {
+    parts?: { name: string; bytes: number; sha256: string; url: string }[]
+    archiveBytes?: number
+    archiveSha256?: string
+  }
+  if (!manifest.parts?.length || !manifest.archiveSha256) throw new Error('IndexTTS 1.5 安装清单格式无效')
+  try {
+    mkdirSync(workDir, { recursive: true })
+    writeFileSync(cached, JSON.stringify(manifest), 'utf8')
+  } catch {
+    /* 缓存写失败不影响安装 */
+  }
+  return manifest as unknown as IndexTtsManifest
 }
 
 /** 文件 sha256 */
@@ -431,12 +507,7 @@ export async function indexttsInstall(report: (p: IndexTtsInstallProgress) => vo
   try {
     mkdirSync(workDir, { recursive: true })
     report({ stage: 'prepare', message: '正在读取 IndexTTS 1.5 安装清单…', percent: 1 })
-    const manifest = JSON.parse((await requestBuffer(DEFAULT_MANIFEST_URL)).toString('utf8')) as {
-      parts?: { name: string; bytes: number; sha256: string; url: string }[]
-      archiveBytes?: number
-      archiveSha256?: string
-    }
-    if (!manifest.parts?.length || !manifest.archiveSha256) throw new Error('IndexTTS 1.5 安装清单格式无效')
+    const manifest = await loadManifest(workDir)
     const totalBytes = manifest.parts.reduce((sum, part) => sum + part.bytes, 0)
     let receivedBytes = 0
     for (let i = 0; i < manifest.parts.length; i += 1) {
