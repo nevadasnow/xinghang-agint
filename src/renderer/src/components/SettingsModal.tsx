@@ -1200,7 +1200,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                   <div className="tools-entry-info">
                     <span className="tools-entry-title">工具开关</span>
                     <span className="tools-entry-desc">
-                      按模式（工作 / 代码 / 学习 / 聊天）管理守岸人可调用的工具。
+                      按模式（工作 / 学习 / 聊天）管理守岸人可调用的工具，代码类工具已并入工作模式。
                     </span>
                   </div>
                   <button className="btn-ghost btn-sm" onClick={() => setToolOpen(true)}>

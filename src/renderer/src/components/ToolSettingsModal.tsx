@@ -26,10 +26,11 @@ const RISK_LABEL: Record<string, string> = {
 }
 
 /**
- * Agent 能力 · 工具开关（复刻 Shorekeeper ToolToggleSettingsPanel）：
- * - 模式 tab（Work/Code/Learn/Chat）+ 每模式工具开关
+ * Agent 能力 · 工具开关：
+ * - 模式 tab（Work/Learn/Chat）+ 每模式工具开关
  * - override 语义：overrides[toolId][mode] 显式覆盖；未覆盖时按 modes 声明（空 modes=全模式）
  * - chat 模式：chatBuiltin 内建集 + chatToolsEnabled 总开关（开启后可选工具 opt-in）
+ * - 所有改动即时写入 config.json，底部按钮只负责离开，不再暗示"需要保存"。
  */
 export default function ToolSettingsModal({ open, onClose }: Props) {
   const [catalog, setCatalog] = useState<ToolCatalogEntry[]>([])
@@ -58,13 +59,13 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
   const isDefaultVisible = useCallback(
     (tool: ToolCatalogEntry, mode: TabKey): boolean => {
       if (mode === 'chat') return tool.chatBuiltin
-      if (tool.modes === null) return true // 未声明 modes → 全模式可见
+      if (tool.modes === null) return true
       return tool.modes.includes(mode)
     },
     []
   )
 
-  /** 工具在某个模式下的当前开关状态（override 优先） */
+  /** 工具在某个模式下的开关状态（override 优先） */
   const isOn = useCallback(
     (tool: ToolCatalogEntry, mode: TabKey): boolean => {
       const ov = overrides[tool.id]
@@ -72,6 +73,19 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
       return isDefaultVisible(tool, mode)
     },
     [overrides, isDefaultVisible]
+  )
+
+  /**
+   * 开关在当前模式是否真正生效。
+   * 聊天增强关闭时，非内置工具即使被 override 打开也不会注册给模型，
+   * 因此 UI 必须显示"未生效"，否则用户会以为开关失灵。
+   */
+  const isEffective = useCallback(
+    (tool: ToolCatalogEntry, mode: TabKey): boolean => {
+      if (mode === 'chat' && !chatToolsEnabled && !tool.chatBuiltin) return false
+      return isOn(tool, mode)
+    },
+    [chatToolsEnabled, isOn]
   )
 
   async function toggle(tool: ToolCatalogEntry, mode: TabKey, on: boolean) {
@@ -102,39 +116,47 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
     }
   }
 
+  /**
+   * 所有模式都列出全部工具：被手动开启的非默认工具必须可见才能关掉。
+   * 默认属于当前模式的排在前面，减少寻找成本。
+   */
   const visibleTools = useMemo(() => {
-    if (tab === 'chat') {
-      return catalog.filter((t) => !t.deprecated)
-    }
-    return catalog.filter((t) => !t.deprecated && isDefaultVisible(t, tab))
+    const active = catalog.filter((t) => !t.deprecated)
+    return [...active].sort((a, b) => Number(isDefaultVisible(b, tab)) - Number(isDefaultVisible(a, tab)))
   }, [catalog, tab, isDefaultVisible])
 
-  const enabledCount = useMemo(
-    () => visibleTools.filter((t) => isOn(t, tab)).length,
-    [visibleTools, isOn, tab]
+  const effectiveCount = useMemo(
+    () => visibleTools.filter((t) => isEffective(t, tab)).length,
+    [visibleTools, isEffective, tab]
   )
 
   if (!open) return null
 
+  const modeLabel = tab === 'chat' ? (chatToolsEnabled ? '内置 + 手动开启' : '仅内置') : tab === 'work' ? '工作模式' : '学习模式'
+  const blockedInChat = (tool: ToolCatalogEntry) => tab === 'chat' && !chatToolsEnabled && !tool.chatBuiltin
+
   return (
     <div className="modal-mask" onClick={onClose}>
-      <div className="modal modal-tools panel" onClick={(e) => e.stopPropagation()}>
+      <div className="modal modal-tools panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="工具开关">
         <div className="modal-head">
           <h3>Agent 能力 · 工具开关</h3>
-          <button className="modal-close" onClick={onClose} aria-label="关闭">
+          <button className="modal-close" onClick={onClose} aria-label="关闭弹窗">
             ✕
           </button>
         </div>
 
         <p className="tools-intro">
-          参照 Shorekeeper 的 ToolToggleSettingsPanel 复刻：按模式（工作/学习/聊天）管理工具可见性；「代码」工具的开关已并入工作模式。
-          开关状态写入 <code>config.json</code> 的 <code>toolModeOverrides</code>，对话时按当前模式过滤并注入提示词。
+          按模式（工作 / 学习 / 聊天）管理工具可见性；「代码」工具的开关已并入工作模式。
+          每次点击开关都会立即写入 <code>config.json</code> 的 <code>toolModeOverrides</code>，无需手动保存。
         </p>
 
-        <div className="tools-tabs">
+        <div className="tools-tabs" role="tablist" aria-label="模式">
           {TABS.map((t) => (
             <button
               key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.key}
               className={'tools-tab' + (tab === t.key ? ' active' : '')}
               onClick={() => setTab(t.key)}
             >
@@ -148,7 +170,7 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
             <div className="chat-enhance-info">
               <span className="chat-enhance-title">聊天增强（chatToolsEnabled）</span>
               <span className="chat-enhance-desc">
-                开启后，除「内置」工具外，还可把任意工具按需加入聊天模式；关闭时仅保留内置工具集。
+                开启后，除「内置」工具外，还可把任意工具按需加入聊天模式；关闭时仅保留内置工具集，其余开关显示为未生效。
               </span>
             </div>
             <button
@@ -157,6 +179,7 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
               aria-checked={chatToolsEnabled}
               onClick={() => toggleChatEnabled(!chatToolsEnabled)}
               disabled={saving}
+              aria-label="聊天增强"
             >
               <span className="switch-knob" />
             </button>
@@ -165,13 +188,9 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
 
         <div className="tools-list-head">
           <span>
-            {tab === 'chat'
-              ? chatToolsEnabled
-                ? '已启用（内置 + 手动开启）'
-                : '已启用（仅内置）'
-              : '已启用'}
-            ：{enabledCount} / {visibleTools.length} 个工具
+            {modeLabel} · {effectiveCount === 0 ? '全部关闭' : `${effectiveCount} / ${visibleTools.length} 个工具启用`}
           </span>
+          {tab !== 'chat' && <span className="tools-list-hint">手动设置会覆盖默认模式</span>}
         </div>
 
         {loading ? (
@@ -182,15 +201,20 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
           <ul className="tools-list">
             {visibleTools.map((tool) => {
               const on = isOn(tool, tab)
+              const effective = isEffective(tool, tab)
               const overrideActive = overrides[tool.id]?.[tab] !== undefined
+              const defaultOn = isDefaultVisible(tool, tab)
+              const blocked = blockedInChat(tool)
               return (
-                <li key={tool.id} className={'tool-item' + (on ? ' on' : '')}>
+                <li key={tool.id} className={'tool-item' + (effective ? ' on' : '') + (blocked ? ' blocked' : '')}>
                   <div className="tool-main">
                     <div className="tool-name-row">
                       <span className="tool-name">{tool.name}</span>
                       {tool.unavailable && <em className="tool-badge off">未接入</em>}
                       {tool.chatBuiltin && <em className="tool-badge builtin">内置</em>}
                       {overrideActive && <em className="tool-badge override">手动</em>}
+                      {!defaultOn && !overrideActive && <em className="tool-badge inherit">非默认</em>}
+                      {blocked && on && <em className="tool-badge off">需开启增强</em>}
                       <span className={'tool-risk risk-' + tool.risk}>{RISK_LABEL[tool.risk] ?? tool.risk}</span>
                     </div>
                     <p className="tool-desc">{tool.description}</p>
@@ -199,8 +223,10 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
                     className={'switch' + (on ? ' on' : '')}
                     role="switch"
                     aria-checked={on}
+                    aria-label={`${tool.name}：${on ? '开启' : '关闭'}`}
                     onClick={() => toggle(tool, tab, !on)}
-                    disabled={saving}
+                    disabled={saving || blocked}
+                    title={blocked ? '请先在上方开启「聊天增强」' : undefined}
                   >
                     <span className="switch-knob" />
                   </button>
@@ -211,16 +237,16 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
         )}
 
         <p className="tools-footnote">
-          「内置」= chat 模式自动可用（chatBuiltin）；「手动」= 你在此处显式覆盖了默认声明。
-          未列出的 Shorekeeper 专属后端（音乐/朋友圈/知识库/浏览器/Obsidian/游戏代肝等）开关已全部保留，
-          执行体在守岸人接入对应服务前返回占位说明。
+          「内置」= 聊天模式自动可用；「手动」= 你在此处显式覆盖了默认声明；「非默认」= 该工具默认不在此模式，可手动开启。
+          未列出的 Shorekeeper 专属后端开关已保留，执行体在接入对应服务前返回占位说明。
         </p>
 
         {msg && <p className="modal-msg">{msg}</p>}
 
-        <div className="modal-actions">
-          <button className="btn-ghost" onClick={onClose}>
-            关闭
+        <div className="modal-actions tools-actions">
+          <span className="tools-save-hint">开关即时生效并已保存</span>
+          <button type="button" className="btn-primary" onClick={onClose}>
+            完成
           </button>
         </div>
       </div>
