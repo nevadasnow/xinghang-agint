@@ -1189,9 +1189,23 @@
 }
 
 .recent .m {
-  font-size: var(--fs-min);
-  color: var(--accent-ink);
-  flex: none;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--sk-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--sk-accent) 12%, transparent);
+}
+
+.recent .m .recent-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 .recent .t {

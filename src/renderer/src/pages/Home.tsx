@@ -5,12 +5,11 @@ import * as reactExports from 'react'
 import * as jsxRuntimeExports from 'react/jsx-runtime'
 import { getAgentRole } from '../utils/agentRoles'
 import { greetingFor } from '../utils/agentRoles'
-import { getEffectiveAgentAvatar, getEffectiveAgentHero } from '../utils/agentRoles'
+import { getEffectiveAgentAvatar, getEffectiveAgentHero, AGENT_ROLES } from '../utils/agentRoles'
 import Motes from '../components/Motes'
 import { ButterflyDefs } from '../components/ButterflySymbol'
 import Rail from '../components/Rail'
 import ModeSwitcher from '../components/ModeSwitcher'
-import { modeIconNode } from '../components/ModeIcon'
 import MusicCard from '../components/MusicCard'
 export default Home
 
@@ -282,11 +281,14 @@ function Home({ onStart, onAsk, config, onOpenSettings, onOpenProfile, onTasks, 
               ] })
             ] }),
             recent.length === 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "recent-empty", children: "还没有会话记录" }),
-            recent.map((s) => /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", className: "recent", onClick: () => onStart(s.mode), children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "m", "aria-hidden": "true", children: modeIconNode(s.mode) }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "t", children: s.title }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w", children: relTime(s.updatedAt) })
-            ] }, s.id)),
+            recent.map((s) => {
+              const ar = s.agentRole && AGENT_ROLES[s.agentRole] ? s.agentRole : role.id;
+              return /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", className: "recent", onClick: () => onStart(s.mode), children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "m", children: /* @__PURE__ */ jsxRuntimeExports.jsx("img", { className: "recent-avatar", src: getEffectiveAgentAvatar(ar), alt: AGENT_ROLES[ar].name, title: `和${AGENT_ROLES[ar].name}的对话`, draggable: false }) }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "t", children: s.title }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w", children: relTime(s.updatedAt) })
+              ] }, s.id);
+            }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "quick-wrap", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "quick", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", className: "qbtn", onClick: () => onStart("chat"), children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "ic", "aria-hidden": "true", children: "＋" }),
