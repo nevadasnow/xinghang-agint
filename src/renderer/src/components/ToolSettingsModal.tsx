@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ToolCatalogEntry, ToolMode } from '../../../shared/types'
 
 interface Props {
@@ -135,8 +136,10 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
   const modeLabel = tab === 'chat' ? (chatToolsEnabled ? '内置 + 手动开启' : '仅内置') : tab === 'work' ? '工作模式' : '学习模式'
   const blockedInChat = (tool: ToolCatalogEntry) => tab === 'chat' && !chatToolsEnabled && !tool.chatBuiltin
 
-  return (
-    <div className="modal-mask" onClick={onClose}>
+  // 用 portal 挂到 body：本弹窗嵌在设置弹窗内部渲染，若留在原 DOM 树中，
+  // 会被 .settings-full .modal-actions 的 fixed 定位规则误伤，导致「完成」按钮浮在列表上。
+  return createPortal(
+    <div className="modal-mask tools-mask" onClick={onClose}>
       <div className="modal modal-tools panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="工具开关">
         <div className="modal-head">
           <h3>Agent 能力 · 工具开关</h3>
@@ -250,6 +253,7 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

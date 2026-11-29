@@ -1644,10 +1644,36 @@
   line-height: 1.5;
 }
 
+/* 工具开关弹窗：portal 到 body，独立于设置弹窗的 .settings-full 层级。
+   flex 列布局让工具列表单独滚动，「完成」按钮常驻底部，不再被误伤为 fixed 浮在列表上。 */
+.tools-mask {
+  z-index: 60;
+}
+
 .modal-tools {
   width: 680px;
   max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-tools .tools-intro,
+.modal-tools .tools-tabs,
+.modal-tools .chat-enhance-row,
+.modal-tools .tools-list-head,
+.modal-tools .tools-footnote,
+.modal-tools .modal-msg,
+.modal-tools .modal-actions {
+  flex: none;
+}
+
+.modal-tools .tools-list {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  margin-bottom: 0;
+  padding-right: 4px;
 }
 
 .tools-intro {
