@@ -29,7 +29,7 @@
 
   --text-1: #16324f;
   --text-2: #4a6b8a;
-  --text-3: #8299b0;
+  --text-3: #58708a; /* AA 4.5:1：原 #8299b0 仅 2.6:1，弱文字不可读 */
 
   --ok: #3dbe8b;
   --warn: #e0a33e;
@@ -59,6 +59,7 @@
 
   /* 强调 / 辅强调 */
   --accent: var(--sk-accent);
+  --accent-ink: #256dbd; /* 文字专用强调色（AA 4.6:1）；背景/边框仍用 --accent */
   --accent-soft: rgba(74, 156, 255, 0.16);
   --accent-glow: rgba(74, 156, 255, 0.45);
   --violet: var(--sk-500);
@@ -93,6 +94,27 @@
   --risk-fs-line: rgba(201, 118, 46, 0.4);
   --risk-net: var(--sk-600);
   --risk-net-line: rgba(47, 108, 168, 0.36);
+
+  /* ---------- 排版令牌：9 级字号（正文起步 13px，最小 11px） ----------
+     原 26 种硬编码字号中，16px 以下的小字归并为下列语义档（每档位移 ≤1.5px）；
+     大于 16px 的标题保持原值，避免视觉跳变。 */
+  --fs-min: 11px;    /* 角标 / 辅助计算 / 极小标签（原 8~11px） */
+  --fs-xs: 12px;     /* 次级说明 / 元数据 */
+  --fs-sm: 13px;     /* 常规正文（会话气泡、列表项） */
+  --fs-base: 14px;   /* 正文强调 / 输入区 */
+  --fs-md: 16px;     /* 区块标题 / 引导语 */
+  --fs-lg: 18px;     /* 页面小标题 */
+  --fs-xl: 24px;     /* 页面主标题 */
+  --fs-2xl: 34px;    /* 首页欢迎语 / 大数字 */
+  --fs-3xl: 40px;    /* 超大展示数字 */
+
+  /* ---------- 间距令牌：6 级 4px 基准 ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
 
   --radius: 14px;
   --font: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
@@ -180,6 +202,28 @@ button {
   border: none;
   background: none;
   color: inherit;
+}
+
+/* ---------- 全局键盘焦点环（WCAG 2.4.7）----------
+   仅键盘导航时显示，鼠标点击不出现；深色主题沿用同一强调色。
+   局部 :focus-visible 规则（chat.css）优先于此处。 */
+:where(button, a, input, textarea, select, [tabindex], [role='tab'], [role='button']):focus-visible {
+  outline: 2px solid var(--sk-accent);
+  outline-offset: 2px;
+  border-radius: inherit;
+}
+
+/* ---------- 全局动效降级（WCAG 2.3.3）----------
+   尊重系统“减少动态效果”设置，覆盖此前仅 home.css 局部生效的缺口。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 ::-webkit-scrollbar {
@@ -288,7 +332,7 @@ button {
   background: color-mix(in srgb, var(--bg-mid) 72%, transparent);
   color: var(--text-1);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   white-space: nowrap;
   transition: all 0.18s ease;
 }
@@ -310,7 +354,7 @@ button {
 }
 
 .tb-ic {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1;
   opacity: 0.9;
 }
@@ -320,7 +364,7 @@ button {
 }
 
 .tb-api {
-  font-size: 10px;
+  font-size: var(--fs-min);
   padding: 1px 6px;
   border-radius: var(--r-pill);
   background: rgba(74, 156, 255, 0.14);
@@ -328,7 +372,7 @@ button {
 }
 
 .tb-cv {
-  font-size: 9px;
+  font-size: var(--fs-min);
   opacity: 0.6;
 }
 
@@ -342,7 +386,7 @@ button {
 }
 
 .tb-clock {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
   margin-right: 8px;
@@ -418,7 +462,7 @@ button {
   transition: background 0.18s, border-color 0.18s, color 0.18s, opacity 0.18s;
 }
 .pill-tab.tb-pill.on {
-  border-color: var(--sk-accent);
+  border-color: var(--accent-ink);
   background: var(--sk-accent);
   color: #fff;
   opacity: 1;
@@ -485,7 +529,7 @@ button {
   -webkit-backdrop-filter: blur(14px);
   box-shadow: var(--shadow-lg);
   color: var(--text-1);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 .tb-role-row {
   display: flex;
@@ -496,7 +540,7 @@ button {
   border: none;
   background: none;
   color: var(--text-1);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   cursor: pointer;
   transition: background 0.15s ease;
 }
@@ -520,8 +564,8 @@ button {
   text-align: left;
 }
 .tb-role-row-ck {
-  color: var(--sk-accent);
-  font-size: 12px;
+  color: var(--accent-ink);
+  font-size: var(--fs-xs);
 }
 
 /* 下拉面板 */
@@ -542,7 +586,7 @@ button {
   -webkit-backdrop-filter: blur(14px);
   box-shadow: var(--shadow-lg);
   color: var(--text-1);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 
 .tb-pop-head {
@@ -553,7 +597,7 @@ button {
   gap: 8px;
   padding: 8px 10px 6px;
   border-bottom: 1px solid var(--stroke);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
 }
 
@@ -570,7 +614,7 @@ button {
   border-radius: 6px;
   background: none;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1;
   cursor: pointer;
   transition: all 0.18s ease;
@@ -594,7 +638,7 @@ button {
   gap: 6px;
   padding: 6px 10px;
   color: var(--text-2);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   line-height: 1.5;
 }
 
@@ -624,7 +668,7 @@ button {
   background: none;
   color: var(--text-1);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   text-align: left;
   cursor: pointer;
   transition: all 0.16s ease;
@@ -636,7 +680,7 @@ button {
 }
 
 .tb-model-row.on {
-  border-color: var(--sk-accent);
+  border-color: var(--accent-ink);
   background: var(--accent-soft);
   color: var(--sk-600);
 }
@@ -661,7 +705,7 @@ button {
 .tb-model-empty {
   margin: 6px 4px;
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   line-height: 1.6;
 }
 
@@ -679,7 +723,7 @@ button {
   background: none;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   text-align: left;
   cursor: pointer;
   transition: all 0.16s ease;
@@ -696,7 +740,7 @@ button {
   height: 12px;
   flex: none;
   border: 1.5px solid var(--stroke-strong);
-  border-top-color: var(--sk-accent);
+  border-top-color: var(--accent-ink);
   border-radius: 50%;
   animation: tb-spin 0.7s linear infinite;
 }
@@ -726,6 +770,7 @@ button {
    由渲染层在 <html data-theme=...> 上切换；system 走媒体查询
    ============================================================ */
 html[data-theme='dark'] {
+  --accent-ink: #7cb8ff; /* 深底上的亮蓝文字，AA 7:1 */
   --bg: #0b1322;
   --bg-deep: #070e1a;
   --bg-mid: #0f1a2e;
@@ -796,7 +841,7 @@ html[data-theme='light'] {
   --stroke-strong: rgba(112, 145, 185, 0.42);
   --text-1: #1b2f46;
   --text-2: #55708e;
-  --text-3: #8ba1ba;
+  --text-3: #5b738d; /* AA：纯白底 4.8:1 */
   --shadow: 0 8px 26px rgba(70, 120, 175, 0.12);
   --shadow-lg: 0 16px 40px rgba(70, 120, 175, 0.18);
   --snow-veil: var(--text-1);
@@ -819,6 +864,7 @@ html[data-theme='light'] .starfield {
 /* 跟随系统 */
 @media (prefers-color-scheme: dark) {
   html[data-theme='system'] {
+    --accent-ink: #7cb8ff;
     --bg: #0b1322;
     --bg-deep: #070e1a;
     --bg-mid: #0f1a2e;
@@ -1639,7 +1685,7 @@ html[data-theme='dark'] .tools-tab.active {
   align-items: center;
   gap: 4px;
   padding: 7px 14px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-2);
   background: var(--bg-mid);
@@ -1701,7 +1747,7 @@ html[data-theme='dark'] .tools-tab.active {
   align-items: center;
   justify-content: center;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .crop-circle {
   position: absolute;
@@ -1731,7 +1777,7 @@ html[data-theme='dark'] .tools-tab.active {
 }
 .crop-tip {
   text-align: center;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   margin: 12px 0 0;
   flex: 0 0 auto;
@@ -1763,7 +1809,7 @@ html[data-theme='dark'] .tools-tab.active {
   margin-bottom: 8px;
 }
 .usage-chart-title {
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-1);
 }
@@ -1775,7 +1821,7 @@ html[data-theme='dark'] .tools-tab.active {
   border: 1px solid var(--line-hi);
   background: transparent;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-min);
   line-height: 1;
   padding: 5px 10px;
   border-radius: 999px;
@@ -1783,12 +1829,12 @@ html[data-theme='dark'] .tools-tab.active {
   transition: all 0.15s ease;
 }
 .usage-seg-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-ink);
+  color: var(--accent-ink);
 }
 .usage-seg-btn.on {
   background: var(--accent);
-  border-color: var(--accent);
+  border-color: var(--accent-ink);
   color: var(--on-accent, #ffffff);
 }
 .usage-chart-box {
@@ -1865,7 +1911,7 @@ html[data-theme='dark'] .tools-tab.active {
   right: 0;
   text-align: center;
   color: rgba(255, 255, 255, 0.65);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   letter-spacing: 0.5px;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
   pointer-events: none;
@@ -1890,7 +1936,7 @@ html[data-theme='dark'] .tools-tab.active {
   flex: 0 0 auto;
 }
 .asset-picker-title {
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 700;
   color: var(--text-1);
   flex: 1;
@@ -1923,7 +1969,7 @@ html[data-theme='dark'] .tools-tab.active {
   aspect-ratio: 1;
 }
 .asset-picker-item:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-ink);
   transform: translateY(-1px);
 }
 .asset-picker-thumb {
@@ -1948,7 +1994,7 @@ html[data-theme='dark'] .tools-tab.active {
   right: 0;
   bottom: 0;
   padding: 4px 6px;
-  font-size: 10.5px;
+  font-size: var(--fs-min);
   color: #ffffff;
   background: rgba(0, 0, 0, 0.55);
   white-space: nowrap;
@@ -1959,7 +2005,7 @@ html[data-theme='dark'] .tools-tab.active {
   grid-column: 1 / -1;
   text-align: center;
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   padding: 40px 0;
   line-height: 1.8;
 }
@@ -1970,7 +2016,7 @@ html[data-theme='dark'] .tools-tab.active {
   justify-content: space-between;
   gap: 10px;
   margin-top: 12px;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
 }
 
@@ -1992,13 +2038,13 @@ html[data-theme='dark'] .tools-tab.active {
   background: rgba(14, 34, 64, 0.42);
 }
 .close-ask-title {
-  font-size: 16px;
+  font-size: var(--fs-md);
   font-weight: 700;
   color: var(--text-1);
 }
 .close-ask-sub {
   margin: 6px 0 18px;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   color: var(--text-3);
 }
 .close-ask-actions {
@@ -2021,7 +2067,7 @@ html[data-theme='dark'] .tools-tab.active {
   transition: border-color 0.15s ease, transform 0.15s ease, background 0.15s ease;
 }
 .close-ask-btn:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-ink);
   transform: translateY(-1px);
   background: var(--bg-elevated);
 }
@@ -2033,7 +2079,7 @@ html[data-theme='dark'] .tools-tab.active {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: var(--fs-md);
   color: #ffffff;
 }
 .close-ask-btn.tray .cak-ic { background: linear-gradient(135deg, #5b8def, #3f6fc9); }
@@ -2043,19 +2089,19 @@ html[data-theme='dark'] .tools-tab.active {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 13.5px;
+  font-size: var(--fs-base);
   font-weight: 600;
   line-height: 1.35;
 }
 .cak-main em {
   font-style: normal;
-  font-size: 11px;
+  font-size: var(--fs-min);
   font-weight: 400;
   color: var(--text-3);
 }
 .close-ask-hint {
   margin: 14px 0 2px;
-  font-size: 11px;
+  font-size: var(--fs-min);
   color: var(--text-3);
   opacity: 0.85;
 }
@@ -2207,7 +2253,7 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   align-items: center;
   gap: 4px;
   padding: 7px 14px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-2);
   background: var(--bg-mid);
@@ -2269,7 +2315,7 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   align-items: center;
   justify-content: center;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .crop-circle {
   position: absolute;
@@ -2299,7 +2345,7 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
 }
 .crop-tip {
   text-align: center;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   margin: 12px 0 0;
   flex: 0 0 auto;
@@ -2331,7 +2377,7 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   margin-bottom: 8px;
 }
 .usage-chart-title {
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-1);
 }
@@ -2343,7 +2389,7 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   border: 1px solid var(--line-hi);
   background: transparent;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-min);
   line-height: 1;
   padding: 5px 10px;
   border-radius: 999px;
@@ -2351,12 +2397,12 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   transition: all 0.15s ease;
 }
 .usage-seg-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-ink);
+  color: var(--accent-ink);
 }
 .usage-seg-btn.on {
   background: var(--accent);
-  border-color: var(--accent);
+  border-color: var(--accent-ink);
   color: var(--on-accent, #ffffff);
 }
 .usage-chart-box {
@@ -2433,7 +2479,7 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   right: 0;
   text-align: center;
   color: rgba(255, 255, 255, 0.65);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   letter-spacing: 0.5px;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
   pointer-events: none;
@@ -2458,7 +2504,7 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   flex: 0 0 auto;
 }
 .asset-picker-title {
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 700;
   color: var(--text-1);
   flex: 1;
@@ -2491,7 +2537,7 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   aspect-ratio: 1;
 }
 .asset-picker-item:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-ink);
   transform: translateY(-1px);
 }
 .asset-picker-thumb {
@@ -2516,7 +2562,7 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   right: 0;
   bottom: 0;
   padding: 4px 6px;
-  font-size: 10.5px;
+  font-size: var(--fs-min);
   color: #ffffff;
   background: rgba(0, 0, 0, 0.55);
   white-space: nowrap;
@@ -2527,7 +2573,7 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   grid-column: 1 / -1;
   text-align: center;
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   padding: 40px 0;
   line-height: 1.8;
 }
@@ -2538,7 +2584,7 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   justify-content: space-between;
   gap: 10px;
   margin-top: 12px;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
 }
 
@@ -2560,13 +2606,13 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   background: rgba(14, 34, 64, 0.42);
 }
 .close-ask-title {
-  font-size: 16px;
+  font-size: var(--fs-md);
   font-weight: 700;
   color: var(--text-1);
 }
 .close-ask-sub {
   margin: 6px 0 18px;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   color: var(--text-3);
 }
 .close-ask-actions {
@@ -2589,7 +2635,7 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   transition: border-color 0.15s ease, transform 0.15s ease, background 0.15s ease;
 }
 .close-ask-btn:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-ink);
   transform: translateY(-1px);
   background: var(--bg-elevated);
 }
@@ -2601,7 +2647,7 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: var(--fs-md);
   color: #ffffff;
 }
 .close-ask-btn.tray .cak-ic { background: linear-gradient(135deg, #5b8def, #3f6fc9); }
@@ -2611,19 +2657,19 @@ html[data-theme='mita'] .pill-tab.tb-role.open {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 13.5px;
+  font-size: var(--fs-base);
   font-weight: 600;
   line-height: 1.35;
 }
 .cak-main em {
   font-style: normal;
-  font-size: 11px;
+  font-size: var(--fs-min);
   font-weight: 400;
   color: var(--text-3);
 }
 .close-ask-hint {
   margin: 14px 0 2px;
-  font-size: 11px;
+  font-size: var(--fs-min);
   color: var(--text-3);
   opacity: 0.85;
 }
@@ -2918,7 +2964,7 @@ html[data-theme='mita'] .rail-seek i {
   box-shadow: 0 0 4px rgba(0, 0, 0, 0.25);
 }
 .pill-tab.tb-pill.on {
-  border-color: var(--sk-accent);
+  border-color: var(--accent-ink);
   background: var(--sk-accent);
   color: #fff;
   font-weight: 600;
@@ -2965,7 +3011,7 @@ html[data-theme='mita'] .rail-seek i {
   justify-content: space-between;
 }
 .command-menu-title {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 700;
   color: var(--text-1);
 }
@@ -2974,7 +3020,7 @@ html[data-theme='mita'] .rail-seek i {
   background: none;
   color: var(--text-3);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   padding: 2px 6px;
   border-radius: 6px;
 }
@@ -2988,7 +3034,7 @@ html[data-theme='mita'] .rail-seek i {
   gap: 6px;
 }
 .command-group-t {
-  font-size: 10.5px;
+  font-size: var(--fs-min);
   color: var(--text-3);
   letter-spacing: 0.06em;
 }
@@ -3007,7 +3053,7 @@ html[data-theme='mita'] .rail-seek i {
   border-radius: 10px;
   color: var(--text-1);
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   text-align: left;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
@@ -3024,7 +3070,7 @@ html[data-theme='mita'] .rail-seek i {
   color: var(--text-2);
 }
 .command-item:hover .command-ic {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .command-label {
   overflow: hidden;
@@ -3046,7 +3092,7 @@ html[data-theme='mita'] .rail-seek i {
   border-radius: 10px;
   color: var(--text-1);
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   text-align: left;
 }
 .command-role:hover {
@@ -3069,6 +3115,6 @@ html[data-theme='mita'] .rail-seek i {
   flex: 1;
 }
 .command-role-check {
-  font-size: 11px;
-  color: var(--accent);
+  font-size: var(--fs-min);
+  color: var(--accent-ink);
 }

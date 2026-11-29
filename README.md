@@ -130,6 +130,15 @@ harness → identity（模式）→ system（模式）→ styles → soul → wo
 - **云端引擎**：MiMo（`api.xiaomimimo.com`）与 OpenAI 兼容 audio 接口，支持 Gradio 模式。
 - **缓存**：合成结果落盘到 `userData/tts-cache/`，支持按文本删除、统计与清空；`tts:probe` 可探测引擎连通性。
 
+## 视觉设计系统
+
+样式集中在 `src/renderer/src/theme.css`（设计令牌 + 9 套主题）与 `src/renderer/src/pages/*.css`（按页面分治）。
+
+- **色彩令牌**：8 级守岸蓝色阶（`--sk-100`~`--sk-navy`）+ 强调 `#4A9CFF` + 古金点缀，遵循 60/30/10 配比；语义令牌（背景 / 描边 / 状态色）与旧令牌别名兼容层并存。
+- **主题**：守岸蓝（默认）/ 纯黑 / 纯白 / 跟随系统，外加绯樱 / 青竹 / 莫宁 / 米塔 / 银狼 5 套角色主题，由 `<html data-theme>` 切换。
+- **排版令牌**：9 级字号 `--fs-min`(11px) ~ `--fs-3xl`(40px)，6 级间距 `--space-1`~`--space-8`。原有 26 种硬编码字号中，16px 以下统一归并到语义档（正文起步 13px，最小 11px），16px 以上标题保留原值。
+- **可访问性**：全局 `:focus-visible` 键盘焦点环；全局 `prefers-reduced-motion` 动效降级；正文级弱文字与强调文字色满足 WCAG AA 4.5:1（文字专用 `--accent-ink`，背景 / 边框仍用 `--accent`）；模式切换按钮最小高度 34px。
+
 ## 数据存储
 
 全部位于 `%APPDATA%/shorekeeper-agent-dev/`（macOS / Linux 对应 `app.getPath('userData')`）：
@@ -168,6 +177,7 @@ src/
   preload/               # contextBridge 安全桥接（window.shorekeeper）
   shared/                # 主进程与渲染层共享类型、事件通道
   renderer/
+    src/theme.css        # 设计令牌（色彩 / 字号 / 间距 / 9 套主题）+ 全局焦点与动效降级
     src/pages/           # Home / Chat / Tasks / Agent / Docs / Memory / Skills
     src/components/      # 设置、工具开关、工具卡片、浏览器 / 终端面板等 30+ 组件
                          # ModeIcon.tsx（两模式线性 SVG 图标：对话气泡 / 公文包）

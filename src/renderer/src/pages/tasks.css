@@ -43,7 +43,7 @@
 
 .tasks-sub {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-3);
 }
 
@@ -54,7 +54,7 @@
 }
 
 .ts-stat {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-2);
   background: var(--bg-elevated);
   border: 1px solid var(--bg-mid);
@@ -63,7 +63,7 @@
 }
 
 .ts-stat.ts-active {
-  color: var(--accent);
+  color: var(--accent-ink);
   border-color: var(--accent-soft);
   background: var(--accent-soft);
 }
@@ -87,16 +87,16 @@
   padding: 40px 20px;
   text-align: center;
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 
 .tasks-add-main {
   border: 1px dashed var(--accent-soft);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
   border-radius: 10px;
   padding: 9px 22px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
@@ -120,14 +120,14 @@
 }
 
 .task-group-label {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-2);
   letter-spacing: 0.06em;
 }
 
 .task-group-count {
-  font-size: 11px;
+  font-size: var(--fs-min);
   color: var(--text-3);
   background: var(--bg-mid);
   border-radius: 999px;
@@ -154,7 +154,7 @@
 .trow-time {
   flex: none;
   min-width: 76px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -168,7 +168,7 @@
 }
 
 .trow-t {
-  font-size: 14px;
+  font-size: var(--fs-base);
   color: var(--text-1);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -177,8 +177,8 @@
 
 .trow-daily {
   flex: none;
-  font-size: 10px;
-  color: var(--accent);
+  font-size: var(--fs-min);
+  color: var(--accent-ink);
   border: 1px solid var(--accent-soft);
   background: var(--accent-soft);
   border-radius: 6px;
@@ -203,7 +203,7 @@
   background: none;
   color: var(--text-3);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   width: 24px;
   height: 24px;
   border-radius: 6px;
@@ -264,10 +264,10 @@
   width: 100%;
   border: 1px dashed var(--accent-soft);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
   border-radius: 10px;
   padding: 9px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
@@ -302,13 +302,13 @@
   border: 1px solid var(--bg-mid);
   background: var(--bg-elevated);
   color: var(--text-1);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .tasks-search:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-ink);
   box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
@@ -330,8 +330,8 @@
 }
 
 .tasks-empty-hint {
-  font-size: 13px;
-  color: var(--accent);
+  font-size: var(--fs-sm);
+  color: var(--accent-ink);
   background: var(--accent-soft);
   border: 1px solid var(--accent-soft);
   border-radius: 999px;
@@ -362,7 +362,7 @@
 
 .trow-flag {
   flex: none;
-  font-size: 11px;
+  font-size: var(--fs-min);
   color: #34b978;
   font-weight: 600;
 }
@@ -373,7 +373,7 @@
 }
 
 .trow-note {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -390,7 +390,7 @@
 }
 
 .trow-due {
-  font-size: 11px;
+  font-size: var(--fs-min);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -401,15 +401,15 @@
 }
 
 .trow-tag {
-  font-size: 11px;
-  color: var(--accent);
+  font-size: var(--fs-min);
+  color: var(--accent-ink);
   background: var(--accent-soft);
   border-radius: 5px;
   padding: 1px 7px;
 }
 
 .trow-agent {
-  font-size: 10px;
+  font-size: var(--fs-min);
   color: var(--text-3);
   border: 1px dashed var(--bg-mid);
   border-radius: 5px;
@@ -417,7 +417,7 @@
 }
 
 .trow-btn.trow-restore {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .trow-btn.trow-restore:hover {
@@ -459,7 +459,7 @@
 }
 
 .task-editor-title {
-  font-size: 15px;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-1);
 }
@@ -468,7 +468,7 @@
   border: none;
   background: none;
   color: var(--text-3);
-  font-size: 14px;
+  font-size: var(--fs-base);
   width: 26px;
   height: 26px;
   border-radius: 7px;
@@ -490,7 +490,7 @@
 }
 
 .task-editor-field > span {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-2);
 }
 
@@ -501,7 +501,7 @@
   color: var(--text-1);
   border-radius: 9px;
   padding: 8px 11px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   outline: none;
   resize: vertical;
   transition: border-color 0.15s;
@@ -509,12 +509,12 @@
 
 .task-editor-field input:focus,
 .task-editor-field textarea:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-ink);
 }
 
 .task-editor-hint {
   font-style: normal;
-  font-size: 11px;
+  font-size: var(--fs-min);
   color: var(--text-3);
 }
 
@@ -530,7 +530,7 @@
   color: var(--text-2);
   border-radius: 8px;
   padding: 7px 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   cursor: pointer;
   transition: all 0.15s;
 }
@@ -552,7 +552,7 @@
   color: var(--text-2);
   border-radius: 8px;
   padding: 7px 16px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   cursor: pointer;
 }
 
@@ -566,7 +566,7 @@
   color: #fff;
   border-radius: 8px;
   padding: 7px 18px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   cursor: pointer;
   transition: opacity 0.15s;
@@ -606,7 +606,7 @@
   background: var(--bg-elevated);
   color: var(--text-2);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   cursor: pointer;
   transition: all 0.16s ease;
 }
@@ -633,7 +633,7 @@
 
 .tf-n {
   font-style: normal;
-  font-size: 10.5px;
+  font-size: var(--fs-min);
   font-variant-numeric: tabular-nums;
   opacity: 0.75;
 }
@@ -652,7 +652,7 @@
 }
 
 .tb-count {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--sk-600);
   font-variant-numeric: tabular-nums;
@@ -670,7 +670,7 @@
   background: var(--bg-elevated);
   color: var(--text-2);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -706,7 +706,7 @@
   background: var(--bg-elevated);
   color: var(--text-2);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   cursor: pointer;
   transition: all 0.16s ease;
 }
@@ -721,7 +721,7 @@
 .tasks-mode.on {
   border-color: rgba(74, 156, 255, 0.4);
   background: rgba(74, 156, 255, 0.12);
-  color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 
@@ -731,7 +731,7 @@
   width: 14px;
   text-align: center;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-min);
   line-height: 1;
   letter-spacing: -2px;
   cursor: grab;
