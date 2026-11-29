@@ -2745,17 +2745,28 @@
 
 .rail-music-ic {
   flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 9px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: var(--fs-base);
-  color: var(--accent-ink);
-  background: color-mix(in srgb, var(--sk-accent) 12%, transparent);
+  color: rgba(255, 255, 255, 0.92);
+  background: linear-gradient(150deg, var(--sk-500), var(--sk-700));
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--sk-500) 34%, transparent);
   border: none;
   cursor: pointer;
   line-height: 1;
+  position: relative;
+}
+
+/* 内圈轨道，呼应首页音乐卡的星轨封面 */
+.rail-music-ic::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  pointer-events: none;
 }
 
 .rail-music-ic.spin {
@@ -2797,36 +2808,62 @@
 
 .rail-music-ops {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
+  justify-content: space-between;
 }
 
 .rail-music-ops button {
-  flex: 1;
+  flex: none;
+  width: 28px;
+  height: 28px;
   min-width: 0;
-  height: 26px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg-mid) 6%, transparent);
-  color: var(--text-1);
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
   font-size: var(--fs-xs);
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: all 0.14s ease;
 }
 
 .rail-music-ops button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--sk-accent) 14%, transparent);
-  border-color: color-mix(in srgb, var(--sk-accent) 40%, transparent);
+  border-color: color-mix(in srgb, var(--sk-accent) 38%, transparent);
+  color: var(--accent-ink);
 }
 
 .rail-music-ops button.primary {
-  background: var(--sk-accent);
-  border-color: var(--accent-ink);
-  color: #fff;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--sk-accent), var(--sk-500));
+  border-color: transparent;
+  /* 浅色主题图标为白，深色主题图标为深色底：一条规则通吃全部主题 */
+  color: var(--bg);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--sk-accent) 38%, transparent);
 }
 
 .rail-music-ops button.primary:hover:not(:disabled) {
   filter: brightness(1.06);
+  color: var(--bg);
+}
+
+.rail-music-ops button.mode {
+  flex: 1;
+  width: auto;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-pill);
+  color: var(--text-3);
+  font-size: var(--fs-min);
+}
+
+.rail-music-ops button.mode.on {
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--sk-accent) 48%, transparent);
+  background: color-mix(in srgb, var(--sk-accent) 12%, transparent);
 }
 
 .rail-music-ops button:disabled {
@@ -2842,7 +2879,8 @@
 
 .rail-music-vol .vol-ic {
   flex: none;
-  font-size: var(--fs-min);
+  display: inline-flex;
+  align-items: center;
   color: var(--text-3);
 }
 
@@ -2861,24 +2899,23 @@
 }
 
 .rail-music.tight .rail-music-ic {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  font-size: var(--fs-md);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
 }
 
 /* 收纳态点击弹出的菜单 */
 .rail-music-pop {
   position: fixed;
   z-index: 9999;
-  width: 228px;
-  padding: 10px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--bg-mid) 97%, transparent);
-  border: 1px solid var(--line);
-  box-shadow: 0 14px 34px rgba(30, 60, 100, 0.2);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  width: 252px;
+  padding: 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card-solid) 96%, transparent);
+  border: 1px solid var(--stroke);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--sk-700) 24%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2895,8 +2932,7 @@
 .rail-music-pop .rail-music-ic {
   width: 30px;
   height: 30px;
-  border-radius: 9px;
-  font-size: var(--fs-sm);
+  border-radius: 50%;
 }
 
 .rail-music-pop .rail-music-marquee {
@@ -2904,7 +2940,6 @@
 }
 
 .rail-music-pop .rail-music-ops button {
-  height: 28px;
   font-size: var(--fs-sm);
 }
 
@@ -2925,9 +2960,9 @@
 }
 
 .rail-music-playlist:hover:not(:disabled) {
-  background: rgba(91, 155, 213, 0.12);
-  border-color: rgba(91, 155, 213, 0.4);
-  color: var(--sk-500, #5B9BD5);
+  background: color-mix(in srgb, var(--sk-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--sk-accent) 40%, transparent);
+  color: var(--accent-ink);
 }
 
 .rail-music-playlist:disabled {
@@ -2939,6 +2974,15 @@
   font-size: var(--fs-min);
   color: var(--danger);
   line-height: 1.4;
+}
+
+/* 尊重系统「减少动画」：唱片旋转、滚动字幕与弹窗淡入全部停用 */
+@media (prefers-reduced-motion: reduce) {
+  .rail-music-ic.spin,
+  .marquee-inner.ovf,
+  .rail-music-pop {
+    animation: none;
+  }
 }
 
 /* 对话页底部提示行不会被 rail-music 挤出 */
@@ -3283,10 +3327,13 @@
 }
 
 .rail-seek-time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-size: var(--fs-min);
   color: var(--text-3);
-  text-align: center;
   font-family: var(--mono, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
   flex: none;
 }
@@ -4674,20 +4721,6 @@ html[data-theme='dark'] .rail-hint:hover {
 /* F7 追加主题在标题栏下拉里的色卡 */
 .st-sakura { background: linear-gradient(150deg, #fdeef3, #e07a96); }
 .st-bamboo { background: linear-gradient(150deg, #e3f2e8, #57a06f); }
-/* 播放模式按钮（rail-music-ops 内）：非默认模式高亮 */
-.rail-music-ops button.mode {
-  flex: 0 0 auto;
-  min-width: 40px;
-  font-size: var(--fs-min);
-  padding: 0 6px;
-}
-
-.rail-music-ops button.mode.on {
-  color: var(--accent-ink);
-  border-color: color-mix(in srgb, var(--sk-accent) 55%, transparent);
-  background: color-mix(in srgb, var(--sk-accent) 12%, transparent);
-}
-
 /* ===== 窄窗口下用户手动「展开侧栏」：强制恢复完整 216px（覆盖 @media 自动收窄） ===== */
 .rail.wide {
   width: 216px;

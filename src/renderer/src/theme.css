@@ -771,6 +771,7 @@ button {
    ============================================================ */
 html[data-theme='dark'] {
   --accent-ink: #7cb8ff; /* 深底上的亮蓝文字，AA 7:1 */
+  --sk-700: #a9d2ff; /* 深底上的亮蓝点缀文字（原 #1b3a5c 深底不可见），AA 11.8:1 */
   --bg: #0b1322;
   --bg-deep: #070e1a;
   --bg-mid: #0f1a2e;
@@ -865,6 +866,7 @@ html[data-theme='light'] .starfield {
 @media (prefers-color-scheme: dark) {
   html[data-theme='system'] {
     --accent-ink: #7cb8ff;
+    --sk-700: #a9d2ff;
     --bg: #0b1322;
     --bg-deep: #070e1a;
     --bg-mid: #0f1a2e;
@@ -967,6 +969,8 @@ html[data-theme='sakura'] {
   --text-3: #ad8892;
   --shadow: 0 8px 26px rgba(196, 122, 142, 0.14);
   --shadow-lg: 0 16px 40px rgba(196, 122, 142, 0.2);
+  --accent-ink: #b1526d; /* 绯樱文字强调色，AA 4.7:1 */
+  --sk-700: #8f3b57; /* 绯樱深色点缀（原继承守岸蓝），AA 6.9:1 */
   --sk-accent: #e07a96;
   --sk-500: #cf6a87;
   --sk-600: #b1526d;
@@ -1004,6 +1008,8 @@ html[data-theme='bamboo'] {
   --text-3: #85a595;
   --shadow: 0 8px 26px rgba(84, 150, 112, 0.14);
   --shadow-lg: 0 16px 40px rgba(84, 150, 112, 0.2);
+  --accent-ink: #35744a; /* 青竹文字强调色，AA 5.4:1 */
+  --sk-700: #245c39; /* 青竹深色点缀（原继承守岸蓝），AA 7.6:1 */
   --sk-accent: #57a06f;
   --sk-500: #48915f;
   --sk-600: #35744a;
@@ -1047,6 +1053,8 @@ html[data-theme='mornye'] {
   --text-3: #9487c3;
   --shadow: 0 8px 26px rgba(122, 92, 224, 0.14);
   --shadow-lg: 0 16px 40px rgba(122, 92, 224, 0.2);
+  --accent-ink: #6346c2; /* 星辉紫文字强调色，AA 6.2:1 */
+  --sk-700: #4a32a0; /* 星辉紫深色点缀（原继承守岸蓝），AA 8.8:1 */
   --sk-accent: #8b6cf6;
   --sk-500: #7a5ce0;
   --sk-600: #6346c2;
@@ -1076,6 +1084,7 @@ html[data-theme='mita'] {
   --text-3: #d49bb5;
   --shadow: 0 8px 26px rgba(30, 10, 60, 0.5);
   --shadow-lg: 0 16px 40px rgba(30, 10, 60, 0.66);
+  --accent-ink: #ff9ec2; /* 米塔深底文字强调色，AA 9.5:1 */
   --sk-accent: #ff6fa8;
   --sk-500: #f04f9b;
   --sk-600: #d63a86;
@@ -1116,10 +1125,11 @@ html[data-theme='silverwolf'] {
   --text-3: #9a90c9;
   --shadow: 0 8px 26px rgba(8, 6, 20, 0.55);
   --shadow-lg: 0 16px 40px rgba(8, 6, 20, 0.7);
+  --accent-ink: #d8ccff; /* 银狼深底文字强调色，AA 13:1 */
   --sk-accent: #c8b8ff;
   --sk-500: #a78bfa;
   --sk-600: #8b6fe8;
-  --sk-700: #6a52c8;
+  --sk-700: #c8b8ff; /* 银狼深底点缀文字（原 #6a52c8 对比度不足），AA 10.9:1 */
   --sk-650: #a78bfa;
   --snow-veil: var(--text-1);
   --stone-silence: var(--text-2);
@@ -1263,14 +1273,14 @@ html[data-theme='silverwolf'] .rail-music-pop .marquee-inner,
 html[data-theme='silverwolf'] .rail-user-pop-name {
   color: #f0edff;
 }
-html[data-theme='silverwolf'] .rail-music-ops button,
+html[data-theme='silverwolf'] .rail-music-ops button:not(.primary),
 html[data-theme='silverwolf'] .rail-music-playlist,
 html[data-theme='silverwolf'] .pl-head,
 html[data-theme='silverwolf'] .pl-foot {
   background: rgba(24, 17, 46, 0.9);
   color: #e0dbfd;
 }
-html[data-theme='silverwolf'] .rail-music-ops button:hover,
+html[data-theme='silverwolf'] .rail-music-ops button:not(.primary):hover,
 html[data-theme='silverwolf'] .rail-music-playlist:hover {
   background: rgba(34, 25, 58, 0.94);
 }
@@ -1363,7 +1373,7 @@ html[data-theme='silverwolf'] .switch.on {
 
 /* 左栏选中项 / 侧栏标题：银紫强调 */
 html[data-theme='silverwolf'] {
-  --sk-700: #6a52c8;
+  --sk-700: #c8b8ff;
   --sk-650: #a78bfa;
   --abyss-blue: var(--sk-700);
   --accent-soft: rgba(167, 139, 250, 0.16);
@@ -1528,14 +1538,14 @@ html[data-theme='dark'] .rail-music-pop .marquee-inner,
 html[data-theme='dark'] .rail-user-pop-name {
   color: #eef5fd;
 }
-html[data-theme='dark'] .rail-music-ops button,
+html[data-theme='dark'] .rail-music-ops button:not(.primary),
 html[data-theme='dark'] .rail-music-playlist,
 html[data-theme='dark'] .pl-head,
 html[data-theme='dark'] .pl-foot {
   background: rgba(20, 32, 56, 0.9);
   color: #dbe9f9;
 }
-html[data-theme='dark'] .rail-music-ops button:hover,
+html[data-theme='dark'] .rail-music-ops button:not(.primary):hover,
 html[data-theme='dark'] .rail-music-playlist:hover {
   background: rgba(28, 44, 74, 0.94);
 }
@@ -2931,12 +2941,12 @@ html[data-theme='mita'] .rail-music-pop .marquee-inner,
 html[data-theme='mita'] .rail-user-pop-name {
   color: var(--text-1);
 }
-html[data-theme='mita'] .rail-music-ops button,
+html[data-theme='mita'] .rail-music-ops button:not(.primary),
 html[data-theme='mita'] .rail-music-playlist {
   background: rgba(42, 22, 56, 0.92);
   color: var(--text-2);
 }
-html[data-theme='mita'] .rail-music-ops button:hover,
+html[data-theme='mita'] .rail-music-ops button:not(.primary):hover,
 html[data-theme='mita'] .rail-music-playlist:hover {
   background: rgba(58, 32, 78, 0.95);
 }

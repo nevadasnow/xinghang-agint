@@ -10,6 +10,57 @@ function fmt(sec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
+/* 与首页音乐卡同源的矢量图形：唱片封面四角星 + 线性控制图标 */
+function StarGlyph({ size = 14 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 100 100" width={size} height={size} fill="currentColor" aria-hidden="true">
+      <path d="M50 8 L57 38 L88 50 L57 62 L50 92 L43 62 L12 50 L43 38 Z" />
+    </svg>
+  )
+}
+function PrevGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+      <path d="M6 5h2.2v14H6zM20 5v14L9 12z" />
+    </svg>
+  )
+}
+function NextGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+      <path d="M15.8 5H18v14h-2.2zM4 5v14l11-7z" />
+    </svg>
+  )
+}
+function PlayGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+      <path d="M7 4.5v15L20 12z" />
+    </svg>
+  )
+}
+function PauseGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+      <path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z" />
+    </svg>
+  )
+}
+function VolGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
+      <path d="M4 9v6h4l5 4V5L8 9H4zM17 9c1.2 1.7 1.2 4.3 0 6l1.4 1.4c2-2.3 2-6.5 0-8.8L17 9z" />
+    </svg>
+  )
+}
+function ListGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
+      <path d="M4 6h16v2H4zM4 11h16v2H4zM4 16h11v2H4z" />
+    </svg>
+  )
+}
+
 /**
  * 左侧栏背景音乐区（命令上方）：
  * - 展开态：当前歌曲名横向滚动循环字幕 + 上/下一首 + 播放/暂停 + 音量滑条
@@ -122,7 +173,7 @@ export default function RailMusic({ tight }: { tight: boolean }) {
           aria-label="背景音乐"
           onClick={openPopup}
         >
-          {playing ? '♫' : '♪'}
+          <StarGlyph size={14} />
         </button>
         {menuOpen &&
           popPos &&
@@ -130,7 +181,7 @@ export default function RailMusic({ tight }: { tight: boolean }) {
             <div className="rail-music-pop" style={{ left: popPos.left, top: popPos.top }}>
               <div className="rail-music-head">
                 <span className={'rail-music-ic' + (playing ? ' spin' : '')} aria-hidden="true">
-                  {playing ? '♫' : '♪'}
+                  <StarGlyph size={14} />
                 </span>
                 <div className="rail-music-marquee">
                   <span
@@ -146,11 +197,12 @@ export default function RailMusic({ tight }: { tight: boolean }) {
                 <i style={{ width: `${dur > 0 ? (cur / dur) * 100 : 0}%` }} />
               </div>
               <div className="rail-seek-time">
-                {fmt(cur)} / {fmt(dur)}
+                <span>{fmt(cur)}</span>
+                <span>{fmt(dur)}</span>
               </div>
               <div className="rail-music-ops">
                 <button type="button" onClick={() => musicStore.prev()} disabled={tracks.length < 2} data-tip="上一首">
-                  ⏮
+                  <PrevGlyph />
                 </button>
                 <button
                   type="button"
@@ -159,10 +211,10 @@ export default function RailMusic({ tight }: { tight: boolean }) {
                   disabled={!track}
                   data-tip={playing ? '暂停' : '播放'}
                 >
-                  {playing ? '⏸' : '▶'}
+                  {playing ? <PauseGlyph /> : <PlayGlyph />}
                 </button>
                 <button type="button" onClick={() => musicStore.next()} disabled={tracks.length < 2} data-tip="下一首">
-                  ⏭
+                  <NextGlyph />
                 </button>
                 <button
                   type="button"
@@ -176,7 +228,7 @@ export default function RailMusic({ tight }: { tight: boolean }) {
               </div>
               <div className="rail-music-vol">
                 <span className="vol-ic" aria-hidden="true">
-                  ♪
+                  <VolGlyph />
                 </span>
                 <input
                   type="range"
@@ -189,7 +241,7 @@ export default function RailMusic({ tight }: { tight: boolean }) {
                 />
               </div>
               <button type="button" className="rail-music-playlist" onClick={() => setShowPlaylist(true)} disabled={!loaded}>
-                ♪ 歌单
+                <ListGlyph /> 歌单
               </button>
               {error && <div className="pop-err">{error}</div>}
             </div>,
@@ -206,7 +258,7 @@ export default function RailMusic({ tight }: { tight: boolean }) {
     <div className="rail-music" ref={menuRef}>
       <div className="rail-music-head">
         <span className={'rail-music-ic' + (playing ? ' spin' : '')} aria-hidden="true">
-          {playing ? '♫' : '♪'}
+          <StarGlyph size={14} />
         </span>
         <div className="rail-music-marquee">
           <span
@@ -226,7 +278,7 @@ export default function RailMusic({ tight }: { tight: boolean }) {
       </div>
       <div className="rail-music-ops">
         <button type="button" onClick={() => musicStore.prev()} disabled={tracks.length < 2} title="上一首">
-          ⏮
+          <PrevGlyph />
         </button>
         <button
           type="button"
@@ -235,10 +287,10 @@ export default function RailMusic({ tight }: { tight: boolean }) {
           disabled={!track}
           title={playing ? '暂停' : '播放'}
         >
-          {playing ? '⏸' : '▶'}
+          {playing ? <PauseGlyph /> : <PlayGlyph />}
         </button>
         <button type="button" onClick={() => musicStore.next()} disabled={tracks.length < 2} title="下一首">
-          ⏭
+          <NextGlyph />
         </button>
         <button
           type="button"
@@ -252,7 +304,7 @@ export default function RailMusic({ tight }: { tight: boolean }) {
       </div>
       <div className="rail-music-vol">
         <span className="vol-ic" aria-hidden="true">
-          ♪
+          <VolGlyph />
         </span>
         <input
           type="range"
@@ -265,7 +317,7 @@ export default function RailMusic({ tight }: { tight: boolean }) {
         />
       </div>
       <button type="button" className="rail-music-playlist" onClick={() => setShowPlaylist(true)} disabled={!loaded}>
-        ♪ 歌单
+        <ListGlyph /> 歌单
       </button>
       <PlaylistModal open={showPlaylist} onClose={() => setShowPlaylist(false)} />
     </div>
