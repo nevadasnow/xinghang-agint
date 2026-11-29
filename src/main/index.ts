@@ -103,6 +103,7 @@ import {
 } from './store'
 import { detectProvider } from './llm'
 import { buildToolCatalog, getToolCatalog, registerAllTools, toolRegistry, TOOL_PARAMS } from './tools'
+import { createBackupText, inspectBackupFiles, restoreFromText } from './backup'
 import { kill as killTerminal, killAll as killAllTerminals, run as runTerminal } from './terminal'
 import { bindBrowser, unbindBrowser } from './browser-bridge'
 import { BROWSER_LINK_COPIED_EVENT, BROWSER_OPEN_TAB_EVENT, CHAT_STREAM_CHANNEL, CHAT_TOOL_ASK_CHANNEL, CHAT_TOOL_CONFIRM_CHANNEL, CHAT_TOOL_EVENT_CHANNEL, WEBVIEW_ATTACHED_EVENT } from '../shared/events'
@@ -1213,6 +1214,66 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   }
   )
   
+  // ---------- 全量备份与恢复（P0 数据安全）----------
+  // 导出的存档剔除所有 API Key（DPAPI 加密串换机也解不开，分享出去还有泄露风险）。
+  ipcMain.handle('backup:inspect', () => inspectBackupFiles())
+
+  ipcMain.handle('backup:export', async () => {
+  const win = mainWindowRef
+  const stamp = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const name = `星海陪伴终端-备份-${stamp.getFullYear()}${pad(stamp.getMonth() + 1)}${pad(stamp.getDate())}-${pad(stamp.getHours())}${pad(stamp.getMinutes())}.json`
+  const r = win
+  ? await dialog.showSaveDialog(win, {
+  title: '导出全量备份（不含 API Key）',
+  defaultPath: name,
+  filters: [
+  { name: '备份存档', extensions: ['json'] },
+  { name: '全部文件', extensions: ['*'] }
+  ]
+  })
+  : { canceled: true, filePath: undefined as string | undefined }
+  if (r.canceled || !r.filePath) return { ok: false, canceled: true as const }
+  try {
+  const text = createBackupText(app.getVersion())
+  await writeFile(r.filePath, text, 'utf-8')
+  return { ok: true, path: r.filePath, bytes: Buffer.byteLength(text, 'utf-8') }
+  } catch (e) {
+  return { ok: false, error: (e as Error)?.message || '备份写入失败' }
+  }
+  })
+
+  ipcMain.handle('backup:preview', async (_e, payload: { path: string }) => {
+  try {
+  const raw = await readFile(String(payload?.path ?? ''), 'utf-8')
+  const { parseBackupArchive, describeArchive } = await import('./backup-core')
+  const parsed = parseBackupArchive(raw)
+  if (!parsed.ok || !parsed.data) return { ok: false, error: parsed.error }
+  return { ok: true, ...describeArchive(parsed.data) }
+  } catch (e) {
+  return { ok: false, error: (e as Error)?.message || '读取存档失败' }
+  }
+  })
+
+  ipcMain.handle('backup:restore', async (_e, payload: { path: string }) => {
+  try {
+  const raw = await readFile(String(payload?.path ?? ''), 'utf-8')
+  return restoreFromText(raw)
+  } catch (e) {
+  return { ok: false, restored: [], error: (e as Error)?.message || '读取存档失败' }
+  }
+  })
+
+  ipcMain.handle('backup:pickArchive', async () => {
+  const r = await dialog.showOpenDialog({
+  title: '选择备份存档',
+  properties: ['openFile'],
+  filters: [{ name: '备份存档', extensions: ['json'] }]
+  })
+  if (r.canceled || r.filePaths.length === 0) return { ok: false, canceled: true as const }
+  return { ok: true, path: r.filePaths[0] }
+  })
+
   // ---------- 本地语音合成（D1 · GPT-SoVITS api_v2） ----------
   // 只在本机发起请求，不经过任何云服务；失败返回可读原因而不是抛异常。
   // refAudio：渲染层按「会话/消息所属角色」解析好的参考音频，优先于全局配置——

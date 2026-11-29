@@ -152,7 +152,9 @@ harness → identity（模式）→ system（模式）→ styles → soul → wo
 | `ledger.json` | 记账数据 |
 | `tts-cache/` | 语音缓存 |
 
-> 卸载应用不会删除该目录（`deleteAppDataOnUninstall: false`）。备份或迁移时复制整个目录即可。
+> 卸载应用不会删除该目录（`deleteAppDataOnUninstall: false`）。
+
+**一键备份 / 恢复**：设置 →「常规」→「数据备份与恢复」。导出会把上述 JSON 打包成一个存档文件，**不含 API Key**（密钥由系统加密绑定本机，换机无法解密；恢复后请在「模型设置」重新填写）。恢复前会先预览存档内容并要求二次确认，同时把当前数据自动快照到 `userData/backups/pre-restore-*`，恢复出错可按提示手动回滚。`tts-cache/` 可重建，不进存档。
 
 ## 项目结构
 
@@ -196,11 +198,11 @@ Electron 33 · electron-vite 2 · React 18 · TypeScript 5 · Vite 5 · echarts 
 
 ```bash
 npm run typecheck   # node + web 双份类型检查
-npm run eval        # 62 条评测：正常 / 边界 / 对抗
+npm run eval        # 74 条评测：正常 / 边界 / 对抗
 npm run build       # 生产构建（renderer JS 约 977KB，有体积警告）
 ```
 
-评测覆盖确认门、Shell 拦截、历史裁剪、Token 估算、时间标签、技能解析与模式过滤（含旧 code 值被拒绝）。当前 **62 条全部通过，0 失败、0 已知缺口**。
+评测覆盖确认门、Shell 拦截、历史裁剪、Token 估算、时间标签、技能解析与模式过滤（含旧 code 值被拒绝）、备份存档的凭据剔除与路径穿越防护。当前 **74 条全部通过，0 失败、0 已知缺口**。
 
 ## 已知限制
 

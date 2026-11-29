@@ -18,6 +18,7 @@ async function loadTs(relPath) {
 const safety = await loadTs('../src/main/safety.ts')
 const history = await loadTs('../src/main/history.ts')
 const skills = await loadTs('../src/main/skills-core.ts')
+const backup = await loadTs('../src/main/backup-core.ts')
 
 const T = (risk, effectKind) => ({ risk, effectKind })
 const SK = (id, modes, body = '正文') => ({ id, name: id.toUpperCase(), description: `描述-${id}`, modes, body })
@@ -182,7 +183,40 @@ const cases = [
   { id: 'SK-20', group: '技能', desc: 'use_skill 返回文本带技能标题', knownGap: false,
     run: () => skills.renderSkillBody({ ...SK('a', [], '步骤一'), name: '审查' }).startsWith('# 技能：审查'), expect: true },
   { id: 'SK-21', group: '技能', desc: '旧 code 模式值不再被解析（两模式改造）', knownGap: false,
-    run: () => skills.parseSkillMarkdown('---\nmodes: code, work\n---\n', 'x').meta.modes.join(','), expect: 'work' }
+    run: () => skills.parseSkillMarkdown('---\nmodes: code, work\n---\n', 'x').meta.modes.join(','), expect: 'work' },
+
+  // ---- 备份与恢复 ----
+  { id: 'BK-01', group: '备份', desc: '导出剔除顶层 API Key', knownGap: false,
+    run: () => backup.sanitizeConfigForBackup('{"apiKey":"sk-secret","model":"x"}').includes('sk-secret'), expect: false },
+  { id: 'BK-02', group: '备份', desc: '导出剔除 profiles 里的 API Key', knownGap: false,
+    run: () => backup.sanitizeConfigForBackup('{"profiles":[{"id":"p1","apiKey":"sk-p"}]}').includes('sk-p'), expect: false },
+  { id: 'BK-03', group: '备份', desc: '导出保留非凭据字段', knownGap: false,
+    run: () => JSON.parse(backup.sanitizeConfigForBackup('{"model":"deepseek-chat","apiKey":"sk-x"}')).model, expect: 'deepseek-chat' },
+  { id: 'BK-04', group: '备份', desc: '恢复时保留本机 Key，不被存档空值覆盖', knownGap: false,
+    run: () => JSON.parse(backup.mergeConfigOnRestore('{"apiKey":"sk-local"}', '{"apiKey":"","model":"m"}')).apiKey, expect: 'sk-local' },
+  { id: 'BK-05', group: '备份', desc: '恢复时存档的非凭据字段生效', knownGap: false,
+    run: () => JSON.parse(backup.mergeConfigOnRestore('{"apiKey":"sk-local","model":"old"}', '{"apiKey":"","model":"new"}')).model, expect: 'new' },
+  { id: 'BK-06', group: '备份', desc: '本机无 Key 时不凭空造出 Key', knownGap: false,
+    run: () => JSON.parse(backup.mergeConfigOnRestore('{}', '{"apiKey":""}')).apiKey, expect: '' },
+  { id: 'BK-07', group: '备份', desc: '存档格式标识错误被拒绝', knownGap: false,
+    run: () => backup.parseBackupArchive('{"format":"other","schemaVersion":1,"files":{"data.json":"{}"}}').ok, expect: false },
+  { id: 'BK-08', group: '备份', desc: '版本不兼容被拒绝', knownGap: false,
+    run: () => backup.parseBackupArchive('{"format":"xinghai-companion-backup","schemaVersion":99,"files":{"data.json":"{}"}}').ok, expect: false },
+  { id: 'BK-09', group: '备份', desc: '路径穿越文件名被丢弃', knownGap: false,
+    run: () => Object.keys(backup.parseBackupArchive('{"format":"xinghai-companion-backup","schemaVersion":1,"files":{"../../evil":"x","data.json":"{}"}}').data.files).join(','), expect: 'data.json' },
+  { id: 'BK-10', group: '备份', desc: '非法 JSON 存档给出错误而非抛异常', knownGap: false,
+    run: () => backup.parseBackupArchive('not json').ok, expect: false },
+  { id: 'BK-11', group: '备份', desc: 'build→parse 往返保留文件内容', knownGap: false,
+    run: () => {
+      const text = backup.buildBackupArchive({ 'data.json': '{"sessions":[]}', 'evil.txt': 'x' }, { exportedAt: 1, appVersion: '0.1.0' })
+      const p = backup.parseBackupArchive(text)
+      return p.ok && p.data.files['data.json'] === '{"sessions":[]}' && p.data.files['evil.txt'] === undefined
+    }, expect: true },
+  { id: 'BK-12', group: '备份', desc: 'build 时 config.json 自动剔除凭据', knownGap: false,
+    run: () => {
+      const text = backup.buildBackupArchive({ 'config.json': '{"apiKey":"sk-leak"}' }, { exportedAt: 1, appVersion: '0.1.0' })
+      return text.includes('sk-leak')
+    }, expect: false }
 ]
 
 let pass = 0

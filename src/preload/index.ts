@@ -123,6 +123,12 @@ const api = {
   /** 导出文本到用户选择的位置（F6）：纯本地写盘 */
   saveTextFile: (payload: { defaultName: string; content: string; ext?: string }) =>
     ipcRenderer.invoke('file:saveText', payload),
+  /** 全量备份：导出不含 API Key 的存档 / 预览 / 恢复（恢复前主进程自动快照） */
+  backupInspect: () => ipcRenderer.invoke('backup:inspect'),
+  backupExport: () => ipcRenderer.invoke('backup:export'),
+  backupPickArchive: () => ipcRenderer.invoke('backup:pickArchive'),
+  backupPreview: (path: string) => ipcRenderer.invoke('backup:preview', { path }),
+  backupRestore: (path: string) => ipcRenderer.invoke('backup:restore', { path }),
   /**
    * E3 取拖入文件的真实路径。
    * 沙箱渲染层拿不到 File.path，必须用 Electron 的 webUtils；

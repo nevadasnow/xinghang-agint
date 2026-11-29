@@ -9,6 +9,7 @@ import type { ECharts, EChartsCoreOption } from 'echarts/core'
 echarts.use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 import { VENDOR_PRESETS } from '../../../main/vendors'
 import ToolSettingsModal from './ToolSettingsModal'
+import BackupSettingsTab from './BackupSettingsTab'
 import AvatarCropModal from './AvatarCropModal'
 import AssetPickerModal from './AssetPickerModal'
 import VoiceSettingsTab, { type VoiceSettingsTabHandle } from './VoiceSettingsTab'
@@ -986,6 +987,8 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                   清空自动记忆
                 </button>
                 {memoryMsg && <p className="settings-feedback">{memoryMsg}</p>}
+
+                <BackupSettingsTab />
               </>
             )}
 

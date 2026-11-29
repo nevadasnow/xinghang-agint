@@ -129,6 +129,12 @@ export interface ShorekeeperApi {
     content: string
     ext?: string
   }) => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>
+  /** 全量备份：导出（不含 API Key）/ 预览 / 恢复（恢复前主进程自动快照） */
+  backupInspect: () => Promise<{ dir: string; files: Array<{ name: string; bytes: number }> }>
+  backupExport: () => Promise<{ ok: boolean; path?: string; bytes?: number; canceled?: boolean; error?: string }>
+  backupPickArchive: () => Promise<{ ok: boolean; path?: string; canceled?: boolean }>
+  backupPreview: (path: string) => Promise<{ ok: boolean; count?: number; names?: string[]; exportedAt?: number; appVersion?: string; error?: string }>
+  backupRestore: (path: string) => Promise<{ ok: boolean; restored: string[]; snapshotDir?: string; error?: string }>
   /** E5 定时提醒 */
   remindersList: () => Promise<Reminder[]>
   remindersSave: (r: Partial<Reminder>) => Promise<Reminder[]>
