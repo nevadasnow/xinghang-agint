@@ -92,12 +92,14 @@ interface Props {
   onOpenProfile?: () => void
   onAgent: () => void
   onDocs: () => void
+  /** 侧栏「技能」：进入技能库独立页 */
+  onSkills: () => void
   /** 左下角「命令」：打开命令面板 */
   onCommand?: () => void
 }
 
 /** 记忆库独立页（左侧栏「工作区 → 记忆库」）：手写记忆条目，对话时自动注入给 agent */
-export default function MemoryPage({ onHome, onChat, onTasks, onOpenSettings, onOpenProfile, onAgent, onDocs, onCommand }: Props) {
+export default function MemoryPage({ onHome, onChat, onTasks, onOpenSettings, onOpenProfile, onAgent, onDocs, onSkills, onCommand }: Props) {
   const [entries, setEntries] = useState<MemoryEntry[]>([])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
@@ -224,6 +226,7 @@ export default function MemoryPage({ onHome, onChat, onTasks, onOpenSettings, on
         onAgent={onAgent}
         onToggleDocs={onDocs}
         onToggleMemory={() => undefined}
+        onSkills={onSkills}
         onSettings={onOpenSettings}
         onOpenProfile={onOpenProfile}
         onCommand={onCommand}

@@ -70,8 +70,7 @@ import silverwolfWorldbook from './prompts/silverwolf/worldbook.md'
 
 const MODE_TEXT: Record<AgentMode, string> = {
   chat: '聊天（日常陪伴，以对话为主）',
-  code: '代码（编程任务，以清楚利落为主）',
-  work: '工作（办公事务，以条理推进为主）'
+  work: '工作（办公、整理与编程任务，以条理推进为主）'
 }
 
 /** Agent 角色：决定整套提示词层（soul + harness + identity/system/styles/worldbook） */
@@ -84,6 +83,8 @@ interface RoleAssets {
   worldbook: string
   systems: Record<AgentMode, string>
   identities: Record<AgentMode, string>
+  /** 原 Code 模式系统规则；只提取技术质量要求并入 Work，不整段注入 */
+  codeRules: string
 }
 
 /**
@@ -98,14 +99,13 @@ const ROLE_LAYERS: Record<AgentRoleId, RoleAssets> = {
     worldbook: shorekeeperWorldbook,
     systems: {
       chat: shorekeeperChatSystem,
-      code: shorekeeperCodeSystem,
       work: shorekeeperWorkSystem
     },
     identities: {
       chat: shorekeeperChatIdentity,
-      code: shorekeeperCodeIdentity,
       work: shorekeeperWorkIdentity
-    }
+    },
+    codeRules: shorekeeperCodeSystem
   },
   mornye: {
     soul: mornyeSoul,
@@ -114,14 +114,13 @@ const ROLE_LAYERS: Record<AgentRoleId, RoleAssets> = {
     worldbook: mornyeWorldbook,
     systems: {
       chat: mornyeChatSystem,
-      code: mornyeCodeSystem,
       work: mornyeWorkSystem
     },
     identities: {
       chat: mornyeChatIdentity,
-      code: mornyeCodeIdentity,
       work: mornyeWorkIdentity
-    }
+    },
+    codeRules: mornyeCodeSystem
   },
   kindmita: {
     soul: kindmitaSoul,
@@ -130,14 +129,13 @@ const ROLE_LAYERS: Record<AgentRoleId, RoleAssets> = {
     worldbook: kindmitaWorldbook,
     systems: {
       chat: kindmitaChatSystem,
-      code: kindmitaCodeSystem,
       work: kindmitaWorkSystem
     },
     identities: {
       chat: kindmitaChatIdentity,
-      code: kindmitaCodeIdentity,
       work: kindmitaWorkIdentity
-    }
+    },
+    codeRules: kindmitaCodeSystem
   },
   silverwolf: {
     soul: silverwolfSoul,
@@ -146,14 +144,13 @@ const ROLE_LAYERS: Record<AgentRoleId, RoleAssets> = {
     worldbook: silverwolfWorldbook,
     systems: {
       chat: silverwolfChatSystem,
-      code: silverwolfCodeSystem,
       work: silverwolfWorkSystem
     },
     identities: {
       chat: silverwolfChatIdentity,
-      code: silverwolfCodeIdentity,
       work: silverwolfWorkIdentity
-    }
+    },
+    codeRules: silverwolfCodeSystem
   }
 }
 
@@ -177,12 +174,30 @@ export function soulForRole(role: AgentRoleId | undefined): string {
  *
  * 注意：这是「按模式去掉无关资产」，不是删减人设内容。
  */
+/**
+ * 从原 Code 模式系统规则中提取纯技术质量要求段落。
+ * 只取「代码与技术回答的质量要求」及其后续内容，丢掉"当前处于 Code 模式"
+ * 这类身份声明——并入 Work 后不会产生模式自述矛盾。
+ * .md 资产本身不改，保留以备将来重新拆分模式。
+ */
+function technicalRulesOf(codeSystem: string): string {
+  const marker = '## 代码与技术回答的质量要求'
+  const at = codeSystem.indexOf(marker)
+  if (at < 0) return ''
+  return codeSystem.slice(at).trim().replace(marker, '## 技术任务质量要求（编程 / 技术场景）')
+}
+
 function layersOf(mode: AgentMode, role?: AgentRoleId): string[] {
   const layers = assetsOf(role)
   const identity = layers.identities[mode]
   const system = layers.systems[mode]
   const soul = layers.soul
   const common = [layers.harness, identity, system, layers.styles, soul]
+  // 原 Code 模式的技术质量要求并入 Work：两个模式即可覆盖编程 + 办公
+  if (mode === 'work') {
+    const tech = technicalRulesOf(layers.codeRules)
+    if (tech) common.splice(3, 0, tech)
+  }
   // 只有 chat 需要世界观
   return mode === 'chat' ? [...common, layers.worldbook] : common
 }

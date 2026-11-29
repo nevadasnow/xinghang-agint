@@ -994,3 +994,120 @@
   color: var(--text-3);
   font-size: 12px;
 }
+
+/* ==================== 技能库页 ==================== */
+.skills-page-app {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.skills-page-body {
+  gap: 12px;
+}
+
+.skills-error {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(220, 60, 60, 0.1);
+  border: 1px solid rgba(220, 60, 60, 0.35);
+  color: var(--text-1);
+  font-size: 12.5px;
+}
+
+.skills-empty {
+  padding: 28px 0;
+  text-align: center;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.skill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--stroke);
+  background: var(--bg-soft, rgba(128, 128, 128, 0.05));
+}
+
+.skill-info {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.skill-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+.skill-name code {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--bg-mid, rgba(128, 128, 128, 0.1));
+}
+
+.skill-desc {
+  margin: 6px 0 4px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.skill-default {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.skill-toggles {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+.skill-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--stroke);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.skill-toggle .skill-toggle-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.skill-toggle.on {
+  color: var(--accent, #4A9CFF);
+  border-color: var(--accent, #4A9CFF);
+  background: rgba(74, 156, 255, 0.1);
+}
+
+.skill-toggle.on .skill-toggle-dot {
+  background: var(--accent, #4A9CFF);
+}
+
+.skill-toggle:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

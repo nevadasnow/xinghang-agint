@@ -1309,8 +1309,9 @@
 }
 
 .mode-icon {
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
 }
 
 /* ============================================================

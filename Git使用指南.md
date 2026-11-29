@@ -1,4 +1,4 @@
-# Git 使用指南（星航陪伴项目专用）
+# Git 使用指南（星海陪伴终端项目专用）
 
 > 本项目已于 2026-10 初始化 git 仓库并推送到 GitHub：
 > 远程仓库 `origin` → https://github.com/nevadasnow/xinghang-agint

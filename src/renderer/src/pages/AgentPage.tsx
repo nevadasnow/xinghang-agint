@@ -18,7 +18,7 @@ import AvatarCropModal from '../components/AvatarCropModal'
 import AssetPickerModal from '../components/AssetPickerModal'
 export default AgentPage
 
-function AgentPage({ onHome, onChat, onTasks, onOpenSettings, onOpenProfile, onDocs, onMemory, onCommand }) {
+function AgentPage({ onHome, onChat, onTasks, onOpenSettings, onOpenProfile, onDocs, onMemory, onSkills, onCommand }) {
   const [roleId, setRoleId] = reactExports.useState(() => getAgentRole().id);
   const [selectedId, setSelectedId] = reactExports.useState(() => getAgentRole().id);
   const [, setTick] = reactExports.useState(0);
@@ -119,6 +119,7 @@ function AgentPage({ onHome, onChat, onTasks, onOpenSettings, onOpenProfile, onD
         onAgent: () => void 0,
         onToggleDocs: onDocs,
         onToggleMemory: onMemory,
+        onSkills,
         onSettings: onOpenSettings,
         onOpenProfile,
         onCommand

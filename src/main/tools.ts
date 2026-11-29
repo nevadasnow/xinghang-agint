@@ -9,6 +9,8 @@ import { deleteTask, listSessions, listTasks, patchTask, saveTask } from './stor
 import { listMemory } from './memory'
 import { listDocuments } from './rag'
 import { getUsageStats } from './usage'
+import { isDangerousShellCommand } from './safety'
+import { loadSkillBody } from './skills'
 // 内置浏览器的 Agent 工具（规格 5 · 八）：操作的是右侧面板里那个 <webview> 实例
 import { BROWSER_TOOLS, BROWSER_TOOL_PARAMS } from './browser-tools'
 
@@ -83,7 +85,7 @@ export function buildToolCatalog(mode: AgentMode, config: LlmConfig): string {
     const risk = t.risk === 'safe' ? '' : `（${riskLabel(t.risk)}）`
     return `- ${t.id}：${t.name}${risk}`
   })
-  return `## 当前可用工具（${mode === 'chat' ? '聊天模式' : mode === 'code' ? '代码模式' : '工作模式'}）\n${lines.join('\n')}\n\n规则：只使用上面列出的工具；未列出的能力不要假装拥有。`
+  return `## 当前可用工具（${mode === 'chat' ? '聊天模式' : '工作模式'}）\n${lines.join('\n')}\n\n规则：只使用上面列出的工具；未列出的能力不要假装拥有。`
 }
 
 function riskLabel(risk: ToolDefinition['risk']): string {
@@ -309,14 +311,11 @@ function readLedger(): Ledger {
   }
 }
 
-const DANGEROUS_SHELL_RE =
-  /^\s*(rm\s+(-rf\s+)?\/|del\s+\/s\s+\/q\s+c:|format\s+c:|shutdown\b|reboot\b|rd\s+\/s\s+\/q\s+c:\\)/i
-
 const SHELL_TIMEOUT_MS = 15_000
 const SHELL_MAX_BUFFER = 2 * 1024 * 1024
 
 async function runCommand(command: string, cwd?: string): Promise<string> {
-  if (DANGEROUS_SHELL_RE.test(command)) {
+  if (isDangerousShellCommand(command)) {
     return '[安全拦截] 该命令被判定为危险操作（格式化/删除系统盘/关机重启），已拒绝执行。'
   }
   return new Promise((resolve) => {
@@ -515,7 +514,7 @@ const BUILTIN_CORE: ToolDefinition[] = [
     name: '执行命令',
     description: '在用户电脑上执行一条 Shell 命令（cmd 语法），返回 exitCode 与输出。危险命令会被拦截。',
     enabled: true,
-    modes: ['code', 'work'],
+    modes: ['work'],
     effectKind: 'unknown',
     risk: 'shell',
     verificationPolicy: 'none',
@@ -531,7 +530,7 @@ const BUILTIN_CORE: ToolDefinition[] = [
     name: '运行验证',
     description: '执行代码验证（类型检查 / 测试 / 构建 / lint），返回结果。是唯一能产生可信验证证据的工具。',
     enabled: true,
-    modes: ['code', 'work'],
+    modes: ['work'],
     effectKind: 'verification',
     risk: 'shell',
     verificationPolicy: 'bypass',
@@ -594,7 +593,7 @@ const FILE_TOOLS: ToolDefinition[] = [
     name: '读取文件',
     description: '读取本地文本文件（小说、笔记、代码、配置、日志等），返回带行号内容。超过 256KB 自动截断，可用 startLine/maxLines 翻页。',
     enabled: true,
-    modes: ['learn', 'code', 'work'],
+    modes: ['learn', 'work'],
     effectKind: 'read',
     risk: 'fs-read',
     verificationPolicy: 'none',
@@ -621,7 +620,7 @@ const FILE_TOOLS: ToolDefinition[] = [
     name: '写入文件',
     description: '把文本内容写入本地文件（覆盖或追加），自动创建父目录。',
     enabled: true,
-    modes: ['code', 'work'],
+    modes: ['work'],
     effectKind: 'mutation',
     risk: 'fs-write',
     verificationPolicy: 'none',
@@ -648,7 +647,7 @@ const FILE_TOOLS: ToolDefinition[] = [
     name: '列出目录',
     description: '列出指定目录下的子目录和文件（对图片标注 [图片]，并汇总数量）。',
     enabled: true,
-    modes: ['learn', 'code', 'work'],
+    modes: ['learn', 'work'],
     effectKind: 'read',
     risk: 'fs-read',
     verificationPolicy: 'none',
@@ -800,7 +799,7 @@ const FILE_TOOLS: ToolDefinition[] = [
     name: '编辑文件（补丁）',
     description: '对代码文件做多块精准修改（Shorekeeper apply-patch 语义），守岸人按逐块替换实现。',
     enabled: true,
-    modes: ['code'],
+    modes: ['work'],
     effectKind: 'mutation',
     risk: 'fs-write',
     verificationPolicy: 'artifact',
@@ -833,7 +832,7 @@ const FILE_TOOLS: ToolDefinition[] = [
     name: '精确替换',
     description: '对文件中唯一出现的字符串做精确替换。',
     enabled: true,
-    modes: ['code'],
+    modes: ['work'],
     effectKind: 'mutation',
     risk: 'fs-write',
     verificationPolicy: 'none',
@@ -860,7 +859,7 @@ const FILE_TOOLS: ToolDefinition[] = [
     name: '文本搜索',
     description: '在当前工作区按关键词搜索文本（rg 实现）。',
     enabled: true,
-    modes: ['code'],
+    modes: ['work'],
     effectKind: 'read',
     risk: 'safe',
     verificationPolicy: 'none',
@@ -886,7 +885,7 @@ const FILE_TOOLS: ToolDefinition[] = [
     name: '搜索代码',
     description: '搜索代码文件（已废弃，请使用 search_text）。',
     enabled: true,
-    modes: ['code'],
+    modes: ['work'],
     deprecated: true,
     effectKind: 'read',
     risk: 'safe',
@@ -1020,14 +1019,14 @@ const FILE_TOOLS: ToolDefinition[] = [
 ]
 
 const GIT_TOOLS: Array<Omit<ToolDefinition, 'enabled'>> = [
-  { id: 'git_status', name: 'Git 状态', description: '读取当前工作区的 Git 分支、变更和同步状态。', modes: ['code'], effectKind: 'read', risk: 'fs-read', verificationPolicy: 'none', execute: async (a, c) => runGit('git status -sb', a, c) },
-  { id: 'git_init', name: 'Git 初始化', description: '在当前目录初始化 Git 仓库。', modes: ['code'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'none', execute: async (a, c) => runGit('git init', a, c) },
-  { id: 'git_commit', name: 'Git 提交', description: '把暂存区提交为一次 commit。参数：message。', modes: ['code'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'artifact', execute: async (a, c) => runGit(`git commit -m "${String(a.message ?? '').replace(/"/g, '\\"').slice(0, 120)}"`, a, c) },
-  { id: 'git_switch_branch', name: 'Git 切换分支', description: '创建并切换分支，或直接切换已有分支。参数：branch。', modes: ['code'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'none', execute: async (a, c) => runGit(`git switch ${String(a.branch ?? '')}`, a, c) },
-  { id: 'git_push', name: 'Git 推送', description: '推送当前分支到远程仓库。', modes: ['code'], effectKind: 'external_side_effect', risk: 'network', verificationPolicy: 'bypass', execute: async (a, c) => runGit('git push', a, c) },
-  { id: 'git_revert', name: 'Git 还原', description: '还原指定提交的改动。参数：commit。', modes: ['code'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'artifact', execute: async (a, c) => runGit(`git revert ${String(a.commit ?? '')} --no-edit`, a, c) },
-  { id: 'git_diff', name: 'Git 差异', description: '显示当前工作区与暂存区的差异。', modes: ['code'], effectKind: 'read', risk: 'fs-read', verificationPolicy: 'none', execute: async (a, c) => runGit('git diff --stat && git diff | head -200', a, c) },
-  { id: 'git_log', name: 'Git 日志', description: '显示最近的提交历史。参数：count（默认 20）。', modes: ['code'], effectKind: 'read', risk: 'fs-read', verificationPolicy: 'none', execute: async (a, c) => runGit(`git log --oneline -${Math.max(1, Math.min(50, Number(a.count) || 20))}`, a, c) }
+  { id: 'git_status', name: 'Git 状态', description: '读取当前工作区的 Git 分支、变更和同步状态。', modes: ['work'], effectKind: 'read', risk: 'fs-read', verificationPolicy: 'none', execute: async (a, c) => runGit('git status -sb', a, c) },
+  { id: 'git_init', name: 'Git 初始化', description: '在当前目录初始化 Git 仓库。', modes: ['work'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'none', execute: async (a, c) => runGit('git init', a, c) },
+  { id: 'git_commit', name: 'Git 提交', description: '把暂存区提交为一次 commit。参数：message。', modes: ['work'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'artifact', execute: async (a, c) => runGit(`git commit -m "${String(a.message ?? '').replace(/"/g, '\\"').slice(0, 120)}"`, a, c) },
+  { id: 'git_switch_branch', name: 'Git 切换分支', description: '创建并切换分支，或直接切换已有分支。参数：branch。', modes: ['work'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'none', execute: async (a, c) => runGit(`git switch ${String(a.branch ?? '')}`, a, c) },
+  { id: 'git_push', name: 'Git 推送', description: '推送当前分支到远程仓库。', modes: ['work'], effectKind: 'external_side_effect', risk: 'network', verificationPolicy: 'bypass', execute: async (a, c) => runGit('git push', a, c) },
+  { id: 'git_revert', name: 'Git 还原', description: '还原指定提交的改动。参数：commit。', modes: ['work'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'artifact', execute: async (a, c) => runGit(`git revert ${String(a.commit ?? '')} --no-edit`, a, c) },
+  { id: 'git_diff', name: 'Git 差异', description: '显示当前工作区与暂存区的差异。', modes: ['work'], effectKind: 'read', risk: 'fs-read', verificationPolicy: 'none', execute: async (a, c) => runGit('git diff --stat && git diff | head -200', a, c) },
+  { id: 'git_log', name: 'Git 日志', description: '显示最近的提交历史。参数：count（默认 20）。', modes: ['work'], effectKind: 'read', risk: 'fs-read', verificationPolicy: 'none', execute: async (a, c) => runGit(`git log --oneline -${Math.max(1, Math.min(50, Number(a.count) || 20))}`, a, c) }
 ]
 
 // ------------------------------------------------------------
@@ -1187,6 +1186,18 @@ const EXEC_EXT_RE = /\.(exe|bat|cmd|ps1|vbs|msi|jar|com|scr|reg|inf|hta|wsf|sh)$
 
 const SYSTEM_TOOLS: ToolDefinition[] = [
   {
+    id: 'use_skill',
+    name: '加载技能',
+    description: '按技能 id 加载完整技能说明（步骤、检查清单、输出格式）。当任务匹配 system 里「可用技能」目录中的某项时，先调用本工具获取正文，再严格按正文执行。不要凭目录简介猜测技能内容。',
+    enabled: true,
+    modes: [],
+    chatBuiltin: true,
+    effectKind: 'read',
+    risk: 'fs-read',
+    verificationPolicy: 'none',
+    execute: async (args) => loadSkillBody(String(args.skill_id ?? '').trim())
+  },
+  {
     id: 'ask_user',
     name: '向用户提问',
     description: '当执行任务缺少必要信息、需要用户做决定或确认时，向用户提出一个具体问题（可附带选项）。调用后任务会暂停，等用户回答后再继续。用于：让用户在几个方案里选一个、需要用户提供路径/数值/选择、用户意图不明确时需要澄清。问题要具体、一次只问一个。',
@@ -1247,9 +1258,9 @@ const SYSTEM_TOOLS: ToolDefinition[] = [
   {
     id: 'system_info',
     name: '系统信息',
-    description: '查看这台电脑的系统信息：操作系统版本、CPU、内存占用、磁盘可用空间、屏幕分辨率。仅在聊天与代码模式可用。',
+    description: '查看这台电脑的系统信息：操作系统版本、CPU、内存占用、磁盘可用空间、屏幕分辨率。仅在聊天与工作模式可用。',
     enabled: true,
-    modes: ['chat', 'code'],
+    modes: ['chat', 'work'],
     chatBuiltin: true,
     effectKind: 'read',
     risk: 'safe',
@@ -1301,9 +1312,9 @@ const SYSTEM_TOOLS: ToolDefinition[] = [
   {
     id: 'open_path',
     name: '打开文件/文件夹/应用',
-    description: '用系统方式打开本地路径：文件夹会在资源管理器中打开，文档/图片/音频会用默认程序打开，应用（.exe）也会启动。可执行脚本类（.bat/.ps1/.cmd/.vbs 等）出于安全会被拒绝。仅在聊天与代码模式可用。',
+    description: '用系统方式打开本地路径：文件夹会在资源管理器中打开，文档/图片/音频会用默认程序打开，应用（.exe）也会启动。可执行脚本类（.bat/.ps1/.cmd/.vbs 等）出于安全会被拒绝。仅在聊天与工作模式可用。',
     enabled: true,
-    modes: ['chat', 'code'],
+    modes: ['chat', 'work'],
     chatBuiltin: true,
     effectKind: 'external_side_effect',
     risk: 'fs-read',
@@ -1317,7 +1328,7 @@ const SYSTEM_TOOLS: ToolDefinition[] = [
       if (EXEC_EXT_RE.test(p)) {
         const isScript = /\.(bat|cmd|ps1|vbs|msi|jar|com|scr|reg|inf|hta|wsf|sh)$/i.test(p)
         if (isScript) {
-          return `出于安全考虑，不会直接打开可执行/脚本文件（${p.split(/\\|\//).pop()}）。脚本类在任何档位都会被拒绝，请改用代码模式让 agent 用 run_shell 执行。`
+          return `出于安全考虑，不会直接打开可执行/脚本文件（${p.split(/\\|\//).pop()}）。脚本类在任何档位都会被拒绝，请改用工作模式让 agent 用 run_shell 执行。`
         }
         if (level < 3) {
           return `当前权限档位（仅可查看/工作目录内修改）不允许启动应用。将权限档位调至「完全权限」后再打开应用（${p.split(/\\|\//).pop()}）。`
@@ -1439,6 +1450,13 @@ export const TOOL_PARAMS: Record<string, Record<string, unknown>> = {
       options: { type: 'array', items: { type: 'string' }, description: '可选的候选答案（2-4 个），用户可直接点选；不提供时用户自由输入' }
     },
     required: ['question']
+  },
+  use_skill: {
+    type: 'object',
+    properties: {
+      skill_id: { type: 'string', description: '技能目录中的 id，例如 code-review、meeting-notes、weekly-report' }
+    },
+    required: ['skill_id']
   },
   // 内置浏览器（规格 5 · 八）：schema 定义在 browser-tools.ts，这里合并进同一张表
   ...BROWSER_TOOL_PARAMS

@@ -40,11 +40,13 @@ interface Props {
   onOpenProfile?: () => void
   onAgent: () => void
   onMemory: () => void
+  /** 侧栏「技能」：进入技能库独立页 */
+  onSkills: () => void
   /** 左下角「命令」：打开命令面板 */
   onCommand?: () => void
 }
 
-export default function DocsPage({ onHome, onChat, onTasks, onOpenSettings, onOpenProfile, onAgent, onMemory, onCommand }: Props) {
+export default function DocsPage({ onHome, onChat, onTasks, onOpenSettings, onOpenProfile, onAgent, onMemory, onSkills, onCommand }: Props) {
   const [path, setPath] = useState('')
   const [entries, setEntries] = useState<DirEntry[] | null>(null)
   const [loading, setLoading] = useState(false)
@@ -127,6 +129,7 @@ export default function DocsPage({ onHome, onChat, onTasks, onOpenSettings, onOp
         onAgent={onAgent}
         onToggleDocs={() => undefined}
         onToggleMemory={onMemory}
+        onSkills={onSkills}
         onSettings={onOpenSettings}
         onOpenProfile={onOpenProfile}
         onCommand={onCommand}

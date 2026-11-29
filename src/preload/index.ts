@@ -197,6 +197,8 @@ const api = {
   // Token 用量统计（仅本地；返回全机累计与按模型明细）
   getUsage: () => ipcRenderer.invoke('usage:get'),
   resetUsage: () => ipcRenderer.invoke('usage:reset'),
+  // 技能列表（仅元数据；正文由 use_skill 工具按需加载）
+  listSkills: () => ipcRenderer.invoke('skills:list'),
   // 工具开关（参照 Shorekeeper window.settings 的 getTools/setToolModeOverride）
   getToolCatalog: () => ipcRenderer.invoke('tools:getCatalog'),
   getToolOverrides: () => ipcRenderer.invoke('tools:getOverrides'),

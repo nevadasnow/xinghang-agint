@@ -238,6 +238,14 @@ export default function Rail({
       onClick: onToggleDocs ?? onHome
     },
     {
+      key: 'skills',
+      ic: (
+        <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2l1.9 5.8L20 9.5l-4.5 3.8L17 20l-5-3-5 3 1.5-6.7L4 9.5l6.1-1.7L12 2z" /></svg>
+      ),
+      label: '技能',
+      onClick: onSkills ?? onHome
+    },
+    {
       key: 'memory',
       ic: (
         <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" /><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" /></svg>

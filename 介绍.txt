@@ -1,4 +1,4 @@
-已经看完了。这是一个 **Electron + React + TypeScript 的桌面 AI 陪伴终端**项目，产品名叫「守岸人 · 星海陪伴终端」（`package.json` 里描述为《鸣潮》守岸人主题的 AI 陪伴应用，自带 TTS 语音）。下面按文件夹逐一说明。
+已经看完了。这是一个 **Electron + React + TypeScript 的桌面 AI 陪伴终端**项目，产品名叫「星海陪伴终端」（`package.json` 里描述为《鸣潮》守岸人主题的 AI 陪伴应用，自带 TTS 语音）。下面按文件夹逐一说明。
 
 ## 核心源码
 

@@ -74,11 +74,8 @@ export function isConfigured(cfg: LlmConfig): boolean {
 function mockReply(messages: ChatMessage[], mode: string): string {
   const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? ''
   const snippet = lastUser.length > 60 ? lastUser.slice(0, 60) + '……' : lastUser
-  if (mode === 'code') {
-    return `（演示模式）收到你的代码问题：\n\n「${snippet}」\n\n在演示模式下我无法真正分析代码。请到「设置」里配置大模型接口（支持 DeepSeek / 豆包 / 通义等 OpenAI 兼容 API），之后我就能帮你写代码、查问题了。`
-  }
   if (mode === 'work') {
-    return `（演示模式）收到你的办公需求：\n\n「${snippet}」\n\n在演示模式下我只能展示界面流程。配置大模型接口后，我就能帮你撰写、整理和分析。设置入口在左下角。`
+    return `（演示模式）收到你的任务需求：\n\n「${snippet}」\n\n在演示模式下我只能展示界面流程。配置大模型接口后，我就能帮你撰写、整理、分析，也能写代码、排查问题。设置入口在左下角。`
   }
   return `嗯，我听到了。你说的是——「${snippet}」\n\n现在还是演示模式，我的回答由本地示例生成。在左下角设置里填入你的大模型接口（DeepSeek / 豆包 / 通义均可），我就能真正陪你聊下去、帮你做事了。`
 }

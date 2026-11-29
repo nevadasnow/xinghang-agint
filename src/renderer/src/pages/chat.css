@@ -453,7 +453,9 @@
 }
 
 .side-mode .mode-icon {
-  font-size: 11px;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
 }
 
 .new-chat {

@@ -1,7 +1,7 @@
 {
   "name": "shorekeeper-agent",
   "version": "0.1.0",
-  "description": "守岸人 · 星海陪伴终端（Electron + React + TypeScript）",
+  "description": "星海陪伴终端（Electron + React + TypeScript）",
   "main": "./out/main/index.js",
   "author": "Pioneer",
   "license": "MIT",
@@ -12,6 +12,7 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "eval": "node tests/eval.mjs",
     "pack": "npm run build && electron-builder --dir",
     "dist": "npm run build && electron-builder",
     "dist:win": "npm run build && electron-builder --win"
@@ -35,7 +36,7 @@
   },
   "build": {
     "appId": "com.pioneer.shorekeeper-agent",
-    "productName": "星航陪伴",
+    "productName": "星海陪伴终端",
     "copyright": "Copyright © 2026 Pioneer",
     "directories": {
       "output": "release",
@@ -61,7 +62,7 @@
           ]
         }
       ],
-      "artifactName": "星航陪伴-${version}-setup.${ext}"
+      "artifactName": "星海陪伴终端-${version}-setup.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -69,7 +70,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "星航陪伴",
+      "shortcutName": "星海陪伴终端",
       "deleteAppDataOnUninstall": false
     }
   }

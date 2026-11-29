@@ -249,7 +249,11 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
       if (modes && typeof modes === 'object') {
         const clean: Record<string, boolean> = {}
         for (const [m, v] of Object.entries(modes)) {
-          if (['chat', 'code', 'work', 'learn'].includes(m)) clean[m] = Boolean(v)
+          if (['chat', 'work', 'learn'].includes(m)) clean[m] = Boolean(v)
+        }
+        // 两模式改造：旧配置里的 code 覆盖迁移到 work（work 未被显式设置时）
+        if (typeof (modes as Record<string, unknown>).code === 'boolean' && clean.work === undefined) {
+          clean.work = Boolean((modes as Record<string, unknown>).code)
         }
         if (Object.keys(clean).length > 0) toolModeOverrides[toolId] = clean
       }
@@ -261,7 +265,11 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
       if (modes && typeof modes === 'object') {
         const clean: Record<string, boolean> = {}
         for (const [m, v] of Object.entries(modes)) {
-          if (['chat', 'code', 'work', 'learn'].includes(m)) clean[m] = Boolean(v)
+          if (['chat', 'work', 'learn'].includes(m)) clean[m] = Boolean(v)
+        }
+        // 两模式改造：旧配置里的 code 覆盖迁移到 work（work 未被显式设置时）
+        if (typeof (modes as Record<string, unknown>).code === 'boolean' && clean.work === undefined) {
+          clean.work = Boolean((modes as Record<string, unknown>).code)
         }
         if (Object.keys(clean).length > 0) skillModeOverrides[skillId] = clean
       }
@@ -404,6 +412,8 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
 function normalizeSession(raw: Session): Session {
   return {
     ...raw,
+    // 两模式改造：旧会话里的 code 模式映射到 work，避免界面出现未知模式
+    mode: (raw.mode as string) === 'code' ? 'work' : raw.mode,
     projectId: typeof raw.projectId === 'string' && raw.projectId ? raw.projectId : undefined,
     groupId: typeof raw.groupId === 'string' && raw.groupId ? raw.groupId : undefined
   }

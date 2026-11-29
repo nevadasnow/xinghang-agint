@@ -1,4 +1,5 @@
 import { MODE_META, type AgentMode } from '../../../shared/types'
+import { ModeIcon } from './ModeIcon'
 
 interface Props {
   mode: AgentMode
@@ -16,7 +17,7 @@ export default function ModeSwitcher({ mode, onChange }: Props) {
           className={`mode-item ${mode === key ? 'active' : ''}`}
           onClick={() => onChange(key)}
         >
-          <span className="mode-icon">{MODE_META[key].icon}</span>
+          <span className="mode-icon"><ModeIcon mode={key} /></span>
           <span className="mode-label">{MODE_META[key].label}</span>
         </button>
       ))}

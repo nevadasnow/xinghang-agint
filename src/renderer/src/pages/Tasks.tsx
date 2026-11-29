@@ -16,6 +16,8 @@ interface Props {
   onDocs?: () => void
   /** 侧栏「记忆库」：进入记忆库独立页 */
   onMemory?: () => void
+  /** 侧栏「技能」：进入技能库独立页 */
+  onSkills?: () => void
   /** 左下角「命令」：打开命令面板 */
   onCommand?: () => void
 }
@@ -134,7 +136,7 @@ function sortTasks(tasks: TaskItem[]): TaskItem[] {
   return [...active, ...rest]
 }
 
-export default function Tasks({ onHome, onChat, onOpenSettings, onOpenProfile, onAgent, onDocs, onMemory, onCommand }: Props) {
+export default function Tasks({ onHome, onChat, onOpenSettings, onOpenProfile, onAgent, onDocs, onMemory, onSkills, onCommand }: Props) {
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<FilterKey>('all')
@@ -374,6 +376,7 @@ export default function Tasks({ onHome, onChat, onOpenSettings, onOpenProfile, o
         onAgent={onAgent}
         onToggleDocs={onDocs}
         onToggleMemory={onMemory}
+        onSkills={onSkills}
         onCommand={onCommand}
       />
 

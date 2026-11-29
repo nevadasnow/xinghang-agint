@@ -6,6 +6,7 @@ import Tasks from './pages/Tasks'
 import AgentPage from './pages/AgentPage'
 import DocsPage from './pages/DocsPage'
 import MemoryPage from './pages/MemoryPage'
+import SkillsPage from './pages/SkillsPage'
 import TitleBar from './components/TitleBar'
 import { OrgProvider } from './state/org'
 import SettingsModal from './components/SettingsModal'
@@ -17,7 +18,7 @@ import { musicStore } from './state/musicStore'
 import { AppBgLayer, SplashOverlay } from './components/AppBackground'
 import CloseAskModal from './components/CloseAskModal'
 
-type Page = 'home' | 'chat' | 'tasks' | 'agent' | 'docs' | 'memory' | 'settings'
+type Page = 'home' | 'chat' | 'tasks' | 'agent' | 'docs' | 'memory' | 'skills' | 'settings'
 
 export default function App() {
   const [page, setPage] = useState<Page>('home')
@@ -131,6 +132,7 @@ export default function App() {
             onOpenProfile={() => setShowProfile(true)}
             onTasks={openTasks}
             onAgent={() => setPage('agent')}
+            onSkills={() => setPage('skills')}
             onDocs={() => setPage('docs')}
             onMemory={() => setPage('memory')}
             onCommand={() => setCmdOpen(true)}
@@ -142,6 +144,7 @@ export default function App() {
             onOpenSettings={openSettings}
             onOpenProfile={() => setShowProfile(true)}
             onAgent={() => setPage('agent')}
+            onSkills={() => setPage('skills')}
             onDocs={() => setPage('docs')}
             onMemory={() => setPage('memory')}
             onCommand={() => setCmdOpen(true)}
@@ -155,6 +158,7 @@ export default function App() {
             onOpenProfile={() => setShowProfile(true)}
             onDocs={() => setPage('docs')}
             onMemory={() => setPage('memory')}
+            onSkills={() => setPage('skills')}
             onCommand={() => setCmdOpen(true)}
           />
         ) : page === 'docs' ? (
@@ -165,6 +169,7 @@ export default function App() {
             onOpenSettings={openSettings}
             onOpenProfile={() => setShowProfile(true)}
             onAgent={() => setPage('agent')}
+            onSkills={() => setPage('skills')}
             onMemory={() => setPage('memory')}
             onCommand={() => setCmdOpen(true)}
           />
@@ -176,7 +181,20 @@ export default function App() {
             onOpenSettings={openSettings}
             onOpenProfile={() => setShowProfile(true)}
             onAgent={() => setPage('agent')}
+            onSkills={() => setPage('skills')}
             onDocs={() => setPage('docs')}
+            onCommand={() => setCmdOpen(true)}
+          />
+        ) : page === 'skills' ? (
+          <SkillsPage
+            onHome={() => setPage('home')}
+            onChat={() => start('chat')}
+            onTasks={openTasks}
+            onOpenSettings={openSettings}
+            onOpenProfile={() => setShowProfile(true)}
+            onAgent={() => setPage('agent')}
+            onDocs={() => setPage('docs')}
+            onMemory={() => setPage('memory')}
             onCommand={() => setCmdOpen(true)}
           />
         ) : page === 'settings' ? (
@@ -198,6 +216,7 @@ export default function App() {
             onBootPromptConsumed={() => setBootPrompt(null)}
             onTasks={openTasks}
             onAgent={() => setPage('agent')}
+            onSkills={() => setPage('skills')}
             onDocs={() => setPage('docs')}
             onMemory={() => setPage('memory')}
             onCommand={() => setCmdOpen(true)}

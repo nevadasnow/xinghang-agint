@@ -4,14 +4,13 @@ export type { ToolCallTrace, ToolCallState } from './tool-trace'
 export { CHAT_TOOL_EVENT_CHANNEL } from './events'
 export type { ToolCallEvent } from './events'
 
-export type AgentMode = 'chat' | 'code' | 'work'
+export type AgentMode = 'chat' | 'work'
 
 /** 工具生效模式（与 Shorekeeper 枚举一致；learn 为学习模式，守岸人暂未开放对话入口，但保留开关与过滤语义） */
-export type ToolMode = 'chat' | 'code' | 'work' | 'learn'
+export type ToolMode = 'chat' | 'work' | 'learn'
 
 export interface ModeMeta {
   label: string
-  icon: string
   desc: string
 }
 
@@ -121,9 +120,8 @@ export interface ProfileFacts {
 }
 
 export const MODE_META: Record<AgentMode, ModeMeta> = {
-  chat: { label: '聊天', icon: '◈', desc: '陪伴与对话' },
-  code: { label: '代码', icon: '</>', desc: '编程助手' },
-  work: { label: '工作', icon: '▤', desc: '办公助手' }
+  chat: { label: '聊天', desc: '陪伴与对话' },
+  work: { label: '工作', desc: '办公、整理与编程任务' }
 }
 
 export interface ChatMessage {
@@ -476,6 +474,15 @@ export interface ConfigInfo {
   memoryModel: string
   /** P1 独立记忆模型 apiKey（掩码） */
   memoryApiKey: string
+}
+
+/** 技能元数据（目录注入与设置页共用；技能正文只在 use_skill 调用时返回） */
+export interface SkillMeta {
+  id: string
+  name: string
+  description: string
+  /** 空数组 = 全模式可见 */
+  modes: ToolMode[]
 }
 
 /** 工具定义（参照 Shorekeeper tool-registry 的注册字段） */

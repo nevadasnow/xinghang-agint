@@ -20,6 +20,7 @@ import { ButterflyDefs } from '../components/ButterflySymbol'
 import Motes from '../components/Motes'
 import Rail from '../components/Rail'
 import ModeSwitcher from '../components/ModeSwitcher'
+import { modeIconNode } from '../components/ModeIcon'
 import ChatDisplaySettingsModal from '../components/ChatDisplaySettingsModal'
 import Butterfly from '../components/Butterfly'
 import ChatAvatar from '../components/ChatAvatar'
@@ -27,25 +28,13 @@ import ToolCallCard from '../components/ToolCallCard'
 import Markdown from '../components/Markdown'
 import RightPanel from '../components/RightPanel'
 import { requestBrowserOpen } from '../utils/browserBridge'
+import { IcSliders, IcFolder, IcShield } from '../components/chat-icons'
+import { fmtTime2, fmtTok, stripTimePrefix } from '../utils/chat-utils'
+import { WELCOME, Chevron } from '../components/chat-parts'
 export default Chat
 
 /** 项目根目录（电脑操作-项目文件夹面板默认操作对象） */
 const PROJECT_ROOT = "D:\\Shorekeeper-Agent-Dev";
-
-/** 线条图标（治愈简约，随主题色）：显示设置=调节滑块 / 项目文件夹=文件夹 / 本机权限=盾牌 */
-const IcSliders = jsxRuntimeExports.jsx("svg", { width: "1em", height: "1em", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", children: [
-  jsxRuntimeExports.jsx("line", { x1: "4", y1: "21", x2: "4", y2: "14" }),
-  jsxRuntimeExports.jsx("line", { x1: "4", y1: "10", x2: "4", y2: "3" }),
-  jsxRuntimeExports.jsx("line", { x1: "12", y1: "21", x2: "12", y2: "12" }),
-  jsxRuntimeExports.jsx("line", { x1: "12", y1: "8", x2: "12", y2: "3" }),
-  jsxRuntimeExports.jsx("line", { x1: "20", y1: "21", x2: "20", y2: "16" }),
-  jsxRuntimeExports.jsx("line", { x1: "20", y1: "12", x2: "20", y2: "3" }),
-  jsxRuntimeExports.jsx("line", { x1: "1", y1: "14", x2: "7", y2: "14" }),
-  jsxRuntimeExports.jsx("line", { x1: "9", y1: "8", x2: "15", y2: "8" }),
-  jsxRuntimeExports.jsx("line", { x1: "17", y1: "16", x2: "23", y2: "16" })
-] });
-const IcFolder = jsxRuntimeExports.jsx("svg", { width: "1em", height: "1em", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", children: [jsxRuntimeExports.jsx("path", { d: "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" })] });
-const IcShield = jsxRuntimeExports.jsx("svg", { width: "1em", height: "1em", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", children: [jsxRuntimeExports.jsx("path", { d: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" })] });
 
 function Chat({
   mode,
@@ -60,6 +49,7 @@ function Chat({
   onAgent,
   onDocs,
   onMemory,
+  onSkills,
   newSessionSignal,
   onCommand
 }) {
@@ -188,11 +178,6 @@ function Chat({
   }
   async function togglePin(s) {
     setSessions(await window.shorekeeper.patchSession(s.id, { pinned: !s.pinned }));
-  }
-  function fmtTime2(ts) {
-    const d = new Date(ts);
-    const p2 = (n2) => String(n2).padStart(2, "0");
-    return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
   }
   reactExports.useEffect(() => {
     if (!moveModal) return;
@@ -686,12 +671,6 @@ function Chat({
     }
     typeOut(text, () => commitReply(assistant, false));
   }
-  function fmtTok(n) {
-    if (!n || n <= 0) return "0";
-    if (n >= 1000000) return (n / 1000000).toFixed(n >= 10000000 ? 0 : 1) + "M";
-    if (n >= 1000) return (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k";
-    return String(n);
-  }
   function renderTokBar(t) {
     if (!t) return null;
     const tot = t.totalTokens || 0;
@@ -701,11 +680,6 @@ function Chat({
     const ctxW = config?.contextWindowTokens ?? 131072;
     const ctxPct = Math.min(100, Math.round((t.lastPromptTokens / ctxW) * 1000) / 10);
     return t.rounds + "轮" + t.steps + "步·" + t.lastTokensPerSec + " tok/s | " + totS + "·缓存命中" + hitS + " | " + ctxPct + "%（上下文已用）";
-  }
-  /** 剥离模型输出中残留的行首时间标注（[今天 13:54] 等），兜底防止复述进回复 */
-  function stripTimePrefix(text) {
-    if (!text) return text;
-    return String(text).replace(/^(\s*)\[[^\]\n]*(?:今天|昨天|前天|\d+\s*天前|\d{4}年\d{1,2}月\d{1,2}日)[^\]\n]*\]\s*/gm, "$1");
   }
   function finishStream(content, reasoning, trace, stopped, errorMsg) {
     content = stripTimePrefix(content);
@@ -1069,7 +1043,7 @@ function Chat({
         children: [
           s.pinned && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "session-pin", title: "已置顶", children: "⬆" }),
           ar && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "session-role", title: `和${AGENT_ROLES[ar].name}的对话`, children: /* @__PURE__ */ jsxRuntimeExports.jsx("img", { src: getEffectiveAgentAvatar(ar), alt: AGENT_ROLES[ar].name }) }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "session-mode", children: MODE_META[s.mode].icon }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "session-mode", children: modeIconNode(s.mode) }),
           ar && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "session-role-tag", children: AGENT_ROLES[ar].name }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "session-title", children: s.title }),
           /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -1105,7 +1079,8 @@ function Chat({
           onAgent,
           onSettings: onOpenSettings,
           onOpenProfile,
-          onTasks
+          onTasks,
+          onSkills
         }
       ),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("aside", { className: "sidebar" + (sessFold ? " folded" : ""), children: [
@@ -1226,7 +1201,7 @@ function Chat({
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { className: "chat-main", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "chat-head", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "head-mode", children: MODE_META[mode].icon }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "head-mode", children: modeIconNode(mode) }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "head-title", children: currentTitle || "新对话" }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "head-actions", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsxs(
@@ -1555,7 +1530,7 @@ function Chat({
               void onDropFiles(e.dataTransfer.files);
             },
             children: [
-              (mode === "code" || mode === "work") && projectPanelOpen && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tool-panel up", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tool-panel-inner", children: [
+              mode === "work" && projectPanelOpen && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tool-panel up", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tool-panel-inner", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tool-panel-head", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tool-panel-title", children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "aria-hidden": "true", children: IcFolder }),
                   " 项目文件夹",
@@ -1569,7 +1544,7 @@ function Chat({
                 toolBusy && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tool-panel-busy", children: "正在执行…" }),
                 toolOutput && /* @__PURE__ */ jsxRuntimeExports.jsx("pre", { className: "tool-panel-output", children: toolOutput })
               ] }) }),
-              (mode === "code" || mode === "work") && permPanelOpen && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tool-panel up", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tool-panel-inner", children: [
+              mode === "work" && permPanelOpen && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tool-panel up", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tool-panel-inner", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tool-panel-head", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tool-panel-title", children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "aria-hidden": "true", children: IcShield }),
                   " 本机权限",
@@ -1621,7 +1596,7 @@ function Chat({
                     ] })
                   ] })
                 ] }),
-                (mode === "code" || mode === "work") && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                mode === "work" && /* @__PURE__ */ jsxRuntimeExports.jsx(
                   "button",
                   {
                     type: "button",
@@ -1633,7 +1608,7 @@ function Chat({
                     children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "aria-hidden": "true", children: IcFolder })
                   }
                 ),
-                (mode === "code" || mode === "work") && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                mode === "work" && /* @__PURE__ */ jsxRuntimeExports.jsx(
                   "button",
                   {
                     type: "button",
@@ -1663,7 +1638,7 @@ function Chat({
                     ref: taRef,
                     value: input,
                     rows: 1,
-                    placeholder: voice.listening ? "正在听……说完再点一次麦克风结束" : mode === "chat" ? `向${role.name}说话……` : mode === "code" ? "描述你的编程问题……" : "说说需要处理的办公任务……",
+                    placeholder: voice.listening ? "正在听……说完再点一次麦克风结束" : mode === "chat" ? `向${role.name}说话……` : "说说要处理的任务……编程 / 办公都可以",
                     onChange: autoGrow,
                     onKeyDown
                   }
@@ -1997,19 +1972,8 @@ const RP_OPEN_KEY = "sk-right-panel-open";
 const NARROW_QUERY = "(max-width: 1080px)";
 
 const MODE_META = {
-  chat: { label: "聊天", icon: "◈", desc: "陪伴与对话" },
-  code: { label: "代码", icon: "</>", desc: "编程助手" },
-  work: { label: "工作", icon: "▤", desc: "办公助手" }
+  chat: { label: "聊天", desc: "陪伴与对话" },
+  work: { label: "工作", desc: "办公、整理与编程任务" }
 };
-
-const WELCOME = {
-  chat: { title: "愿这片星海，陪你安静地说话。", line: "想聊什么都可以，我在听。" },
-  code: { title: "代码的问题，交给我一起解决。", line: "描述你的编程任务、报错或想法。" },
-  work: { title: "办公的琐事，可以安心托付。", line: "说说需要撰写、整理或规划的内容。" }
-};
-
-function Chevron({ open }) {
-  return /* @__PURE__ */ jsxRuntimeExports.jsx("i", { className: "bucket-cv" + (open ? " open" : "") });
-}
 
 const GROUP_COLORS = ["#4A9CFF", "#7C6FE0", "#E08FB9", "#F2A33C", "#4FC3A1", "#8B9DB5"];

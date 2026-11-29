@@ -1,116 +1,210 @@
-# 守岸人 · 星海陪伴终端
+# 星海陪伴终端
 
-基于 Electron + React + TypeScript 的桌面 AI 陪伴终端。主题参考《鸣潮》守岸人（深海夜空 × 海蓝光效 × 紫罗兰 × 星光白）。
+基于 Electron + React + TypeScript 的桌面 AI 陪伴终端。内置 4 套可切换角色人格（守岸人 / 善良米塔 / 莫宁 / 银狼），默认主题视觉参考《鸣潮》守岸人：深海夜空 × 海蓝光效 × 紫罗兰 × 星光白。
+
+> 版本 0.1.0 · 本文档对应当前代码状态（2026-11）
 
 ## 快速开始
 
 ```bash
-# 1. 安装依赖（首次）
+# 安装依赖（首次）
 npm install
 
-# 2. 开发模式启动（热更新）
+# 开发模式启动（热更新）
 npm run dev
 
-# 3. 构建并启动
+# 类型检查 + 评测 + 构建
+npm run typecheck
+npm run eval
 npm run build
 npm start
+
+# 打包 Windows 安装包
+npm run dist:win
 ```
+
+未配置模型接口时自动进入演示模式（本地示例回复），界面可完整体验。
 
 ## 配置模型接口
 
 打开应用后，在「首页右上角设置」或「对话页左下角模型设置」中填写：
 
-| 能力 | 说明 |
+| 配置项 | 说明 |
 | --- | --- |
-| 服务商预设 | DeepSeek / 豆包（火山方舟）/ 通义千问 / 智谱 GLM / MiniMax / Kimi / 自定义（参照 Shorekeeper 厂商注册表） |
+| 服务商预设 | DeepSeek / 豆包（火山方舟）/ 通义千问 / 智谱 GLM / MiniMax / Kimi / 自定义 |
 | 接口地址 | OpenAI 兼容 Base URL，选择预设后自动填充 |
-| API Key | 你的模型服务 API Key（可显隐） |
-| 连接并获取模型 | 填入 Endpoint 与 Key 后一键完成两件事：① 从 `{baseURL}/models` 拉取模型列表（兼容 OpenAI 标准格式与阿里云 MaaS 网关分页格式）；② 自动测试聊天接口（发最小请求），一次点击同时验证「列表连通 + 聊天可用」，支持「刷新列表」 |
-| 从列表选择 | 获取到的模型下拉（N 个可选），选择后自动写入下方 MODEL ID |
-| MODEL ID（可手填） | 可手填任意模型名（如网关不开放 /models 端点时），与列表选择联动 |
-| 测试连接 | 已合并进「连接并获取模型」，无需单独点击 |
+| API Key | 模型服务密钥，主进程持有，不出渲染层（可显隐） |
+| 连接并获取模型 | 一次点击同时完成：从 `{baseURL}/models` 拉取列表（兼容 OpenAI 标准格式与阿里云 MaaS 网关分页格式）+ 发最小请求测试聊天接口；支持刷新列表 |
+| 从列表选择 | 获取到的模型下拉，选择后自动写入 MODEL ID |
+| MODEL ID | 可手填任意模型名（网关不开放 `/models` 时），与列表选择联动 |
+| 模型档案 | 保存多套配置（名称 + 厂商 + 模型），一键加载 / 设为默认 / 删除，同凭据自动去重 |
+| 高级参数 | 请求超时（30–1800s）、最大重试（0–10）、上下文窗口 tokens、工具循环最大轮数（0–8，默认 6） |
 
-> **阿里云 MaaS 网关说明**：若接口地址以 `…/api/v1` 结尾（DashScope 原生模式，不支持 `/chat/completions`），应用会自动回退到同 host 的 `…/compatible-mode/v1`（OpenAI 兼容模式）进行聊天与测试，无需手动改地址。
-| 模型档案 | 可保存多套配置（名称 + 厂商 + 模型），一键加载 / 设为默认（★）/ 删除，同凭据自动去重 |
-| 高级参数 | 请求超时（30–1800s）、最大重试次数（0–10）、上下文窗口 tokens |
+> 阿里云 MaaS 网关：接口地址以 `…/api/v1` 结尾（DashScope 原生模式，不支持 `/chat/completions`）时，应用会自动回退到同 host 的 `…/compatible-mode/v1`，无需手动改地址。
 
-未配置接口时自动进入演示模式（本地示例回复），界面可完整体验。
+## 界面与功能
 
-## 功能
+| 页面 | 内容 |
+| --- | --- |
+| 首页 Home | 品牌欢迎区 + 对话 / 任务 / Agent / 文档 / 记忆入口 |
+| 对话 Chat | 会话列表（项目 / 分组 / 置顶）+ 模式切换 + 消息流 + 工具调用卡片 + 输入框 |
+| 任务 Tasks | 任务增删改、优先级、批量操作、排序 |
+| Agent | Agent 工作区视图 |
+| 文档 Docs | RAG 文档管理（导入 / 列表 / 删除） |
+| 记忆 Memory | 记忆条目与自动记忆的查看、编辑、清理 |
+| 技能 Skills | 内置技能列表（名称 / 简介 / 默认模式）与按模式独立开关 |
+| 设置弹窗 | 模型配置、外观、TTS、工具开关、权限档位、快捷键、关闭行为 |
 
-- 首页：品牌欢迎区 + 三种模式入口（聊天 / 代码 / 工作）
-- 对话页：左侧会话列表 + 模式切换；右侧消息流 + 底部输入框
-- 多模式提示词：每个模式注入不同的 system prompt（守岸人基础人格 + 模式说明）
-- 提示词资产化：人格 / 身份 / 模式规则 / 风格 / 世界观分层存放于 `src/main/prompts/*.md`（参照 Shorekeeper 的 prompts 体系），构建时打包进主进程
-- 会话持久化：对话保存在 `%APPDATA%/shorekeeper-agent/data.json`
-- 模型接入：OpenAI 兼容接口，主进程发起请求，API Key 不出渲染层
+- **两种对话模式**：聊天 Chat（陪伴）/ 工作 Work（办公、整理与编程）。切换器使用重新设计的线性图标：对话气泡 / 公文包。原代码模式已并入工作模式，工具开关另有学习 Learn 页签用于按模式管理工具可见性。旧会话里的 `code` 模式会自动映射为 `work`，旧配置里的 code 开关会迁移到 work。
+- **流式输出**：SSE 实时推送思考、正文增量、Token 用量与工具事件；支持手动停止（`chat:stream` 通道）。
+- **会话持久化**：对话、项目、分组、任务保存在 `%APPDATA%/shorekeeper-agent-dev/`（见「数据存储」）。
+- **角色切换**：4 套提示词资产随角色切换，窗口标题与托盘显示纯产品名「星海陪伴终端」。
 
-## Agent 能力 · 工具开关（复刻 Shorekeeper）
+## Agent 能力：工具循环与高危确认
 
-入口：设置弹窗 →「Agent 能力 · 工具开关」→「打开工具开关」。参照 Shorekeeper 的 ToolToggleSettingsPanel 复刻：
+入口：设置弹窗 →「Agent 能力 · 工具开关」。当前注册表共 **47 个工具**（41 个核心 + 6 个浏览器工具）。
 
-- **四个模式页签**：工作 Work / 代码 Code / 学习 Learn / 聊天 Chat，按模式管理守岸人可调用的工具。
-- **总开关语义**：默认启用全部已注册工具（共 92 个），可逐个关闭；关闭后运行时按当前模式过滤，被关闭的工具不会注入提示词、不会进入模型 function calling。
-- **聊天增强开关**：聊天页签顶部「聊天工具增强」，默认关闭——关闭时聊天模式只暴露 Shorekeeper 的 chatBuiltin 内置集（联网搜索 / 读取网页 / 天气 / 汇率 / 翻译等 19 个）；开启后其余工具也可按工具开关逐个 opt-in。
-- **持久化**：开关状态写入 `%APPDATA%/shorekeeper-agent/config.json` 的 `toolModeOverrides` 与 `chatToolsEnabled`，即点即存。
-- **运行时注入**：发送消息时，主进程把「当前模式可用工具目录」追加进 system prompt，并把启用工具转换为 OpenAI function calling 的 `tools` 参数；模型调用工具时由主进程执行并回填结果（最多 8 轮工具调用；模型不支持 tools 时自动降级纯文本重试）。
-- **实现情况**：核心工具已实现真实执行——联网搜索、读取网页、下载文件、读取图片 URL、执行命令（危险命令有拦截）、后台任务、运行验证、安装 MCP 服务器、天气、文件读写/编辑/搜索/补丁、Git 族（需 cwd 指向仓库）、翻译（复用已配置模型）、历史回忆、记账。Shorekeeper 专属后端工具（音乐、浏览器面板、朋友圈、知识库、维基、Obsidian、游戏代肝、MCP 等）完整注册了元数据与开关 UI，执行时返回「未接入」占位说明，接入对应后端后即可启用。
+- **按模式过滤**：总开关默认启用全部工具，可逐个关闭；关闭后不注入提示词、不进入 function calling。过滤优先级：总开关 → 显式覆盖 → 工具声明的模式。
+- **聊天增强开关**：默认关闭，聊天模式只暴露内置集（联网搜索 / 读取网页 / 天气 / 汇率 / 翻译等）；开启后其余工具可按工具开关逐个 opt-in。
+- **工具循环**：主进程执行工具并把结果回填给模型，最多 8 轮（默认 6），每轮带 `AbortController` + 超时；模型不支持 tools 时自动降级纯文本重试。同一轮的工具调用并行执行。
+- **工具可见性**：每次调用通过 `chat:toolEvent` 推送开始 / 结束事件，渲染层以卡片展示状态、参数与截断后的结果。
+- **高危确认门**：`shell`、`input-control`、`external_side_effect` 类工具执行前弹卡等待人工允许 / 拒绝，包括标签错位的情况（`git_push` 标为 `network`，但按 `effectKind` 兜底仍会要求确认）。档位 3 只对本地操作免确认，外部副作用类工具在任何档位都要求确认。
 
-## 提示词体系（参照 Shorekeeper prompts 资产结构）
+已实现真实执行的工具包括：联网搜索、读取网页、HTTP 请求、下载文件、执行命令与运行验证、后台任务、天气、文件读写 / 编辑 / 搜索 / 补丁、Git 族（需 cwd 指向仓库）、任务管理、翻译（复用已配置模型）、历史回忆、记账、浏览器面板操作。部分 Shorekeeper 专属工具（音乐、朋友圈、知识库、Obsidian、维基等）保留元数据与开关 UI，执行时返回「未接入」占位说明。
 
-人格与规则分层存放，改文案只需要编辑对应 `.md` 文件，然后 `npm run build` 重新构建即可。
+判定逻辑集中在 `src/main/safety.ts`，生产代码与评测共用同一份实现。
+
+## Skills 技能系统
+
+技能是**按需加载的工作指引**，不是新增工具集合：system prompt 只注入技能目录（id / 名称 / 简介，几十 token），模型判断任务匹配时调用 `use_skill` 工具加载正文，再按正文步骤执行——避免把长篇指引常驻上下文。
+
+| 项 | 说明 |
+| --- | --- |
+| 技能文件 | `src/main/skills/<id>/SKILL.md`，frontmatter 声明 `name` / `description` / `modes`，正文为步骤与输出格式 |
+| 内置技能 | `code-review`（代码审查）、`meeting-notes`（会议纪要）、`weekly-report`（周报整理） |
+| 模式过滤 | `modes` 为空 = 全模式；设置页「技能」可按聊天 / 代码 / 工作独立开关，覆盖优先级与工具一致 |
+| 一致性保证 | 目录注入与 `use_skill` 工具共用同一份过滤结果：工具不可用时目录也不注入，避免「看得见调不到」 |
+| 长度上限 | 正文超过 10,000 字符自动截断并标注；需要更多内容时应拆成 `references/` 按需读取 |
+| 安全 | 技能正文是纯文本指引，没有脚本执行通道；解析失败降级为全文正文，不会中断启动 |
+
+新增技能只需两步：加一个 `SKILL.md`，再在 `src/main/skills.ts` 的 `SOURCES` 里加一条记录。工具目录、提示词注入、设置页展示自动生效。判定逻辑在 `src/main/skills-core.ts`（纯函数），评测集与生产共用同一份。
+
+## 多角色 × 多模式提示词体系
+
+人格与规则分层存放于 `src/main/prompts/<角色>/`，改文案后重新构建即可生效。4 个角色目录：`shorekeeper`（守岸人）、`kindmita`（善良米塔）、`mornye`（莫宁）、`silverwolf`（银狼），每个含以下资产：
 
 ```
-src/main/prompts/
-  soul.md            # 人格内核：守岸人如何感受、判断、爱人与组织表达（核心）
-  harness.md         # 执行人设：每轮 LLM 调用都带的精简人设与表达边界
-  chat_identity.md   # 聊天模式身份定位
-  code_identity.md   # 代码模式身份定位
-  work_identity.md   # 工作模式身份定位
-  chat_system.md     # 聊天模式系统规则（模式职责 / 技术身份 / 事实边界）
-  code_system.md     # 代码模式系统规则（任务正确性优先 / 代码质量）
-  work_system.md     # 工作模式系统规则（交付要求 / 事实区分）
-  styles.md          # 默认风格：沉静温柔（自称、停顿、语气词、意象克制）
-  worldbook.md       # 触发式世界观：黑海岸 / 蝴蝶 / 泰缇斯 / 自我形象等条目
+soul.md            # 人格内核：如何感受、判断、表达
+harness.md         # 执行人设：每轮 LLM 调用都带的精简边界
+chat_identity.md   # 聊天模式身份定位
+code_identity.md   # 保留资产（代码模式已并入工作模式，不再整段注入）
+work_identity.md   # 工作模式身份定位
+chat_system.md     # 聊天模式系统规则
+code_system.md     # 保留资产；仅提取技术质量要求并入工作模式
+work_system.md     # 工作模式系统规则
+styles.md          # 默认风格（语气、意象、自称）
+worldbook.md       # 触发式世界观条目
 ```
 
-组装顺序（`src/main/prompts.ts` 的 `buildSystemPrompt(mode)`）：
+组装顺序（`src/main/prompts.ts` 的 `buildSystemPrompt(mode, role)`）：
 
 ```
-harness（执行人设）→ identity（模式身份）→ system（模式规则）→ styles（风格）→ soul（人格内核）→ worldbook（世界观）
+harness → identity（模式）→ system（模式）→ styles → soul → worldbook
+
+工作模式额外插入一段「技术任务质量要求」（从 code_system.md 提取，去掉原模式身份声明），
+因此编程能力不需要单独的「代码」模式。所有 .md 资产保持原样，随时可恢复独立模式。
 ```
 
-- `soul.md` 定义「守岸人如何成为自己」；具体经历只由 WorldBook 与记忆注入，不得编造。
-- 模式差异通过 identity + system 注入：聊天侧重陪伴，代码侧重正确性，工作侧重结构化交付。
-- 修改任何提示词后，执行 `npm run build` 重启应用生效。
+`soul.md` 定义人格内核，具体经历只由 WorldBook 与记忆注入，不得编造。人设资料另见根目录 `新人设/`（更细的分层原稿）与 `角色人设/`（旧版单文件）。
+
+## 长期记忆与 RAG
+
+- **记忆分层**：L0（稳定身份）/ L1（近期目标与偏好）/ L2（具体事件片段，上限 500 条），由 `memory-judge` 按轮次自动提取，带冲突消解、衰减归档与压缩。
+- **RAG**：文档分块（200 字 / 40 重叠）+ BM25 重排，从记忆、历史会话、用户文档三路检索，按需注入且 10 分钟内去重；历史限 90 天、每会话 100 条。
+- **主动行为**：提醒（含重复规则）与主动搭话（proactive），可在设置中开关。
+- **用量统计**：每次 API 调用记录 Token 与耗时，支持会话级统计与重置。
+
+## TTS 语音
+
+- **本地引擎**：IndexTTS / IndexTTS2 服务（`src/main/indextts.ts`、`indextts2.ts` + `resources/indextts/`），按角色参考音频克隆音色。
+- **云端引擎**：MiMo（`api.xiaomimimo.com`）与 OpenAI 兼容 audio 接口，支持 Gradio 模式。
+- **缓存**：合成结果落盘到 `userData/tts-cache/`，支持按文本删除、统计与清空；`tts:probe` 可探测引擎连通性。
+
+## 数据存储
+
+全部位于 `%APPDATA%/shorekeeper-agent-dev/`（macOS / Linux 对应 `app.getPath('userData')`）：
+
+| 文件 | 内容 |
+| --- | --- |
+| `data.json` | 会话、项目、分组、任务 |
+| `config.json` | 模型配置、工具开关、偏好 |
+| `memory.json` | 长期记忆（L0 / L1 / L2） |
+| `rag-docs.json` | RAG 文档 |
+| `ledger.json` | 记账数据 |
+| `tts-cache/` | 语音缓存 |
+
+> 卸载应用不会删除该目录（`deleteAppDataOnUninstall: false`）。备份或迁移时复制整个目录即可。
 
 ## 项目结构
 
 ```
 src/
-  main/           # Electron 主进程（窗口、IPC、LLM 调用、会话存储）
-    index.ts      # 窗口创建 + IPC 注册（含 tools:* IPC）
-    llm.ts        # OpenAI 兼容接口调用（含 function calling 工具循环）
-    tools.ts      # 工具注册表 + 模式过滤 + 工具目录注入（复刻 Shorekeeper ToolRegistry）
-    store.ts      # 会话 / 配置 JSON 持久化
-    prompts.ts    # 模式 system prompt 组装（读取 prompts/ 资产）
-    prompts/      # 提示词资产（soul / harness / identity / system / styles / worldbook）
-    md-modules.d.ts   # .md 资产模块类型声明
-  preload/        # contextBridge 安全桥接
-  shared/         # 主进程与渲染层共享类型
-  renderer/       # React 界面
-    src/pages/    # 首页 Home、对话页 Chat
-    src/components/  # 蝴蝶标志、模式切换、设置弹窗、工具开关（ToolSettingsModal）
+  main/                  # Electron 主进程：唯一 Controller 与工具执行边界
+    index.ts             # 窗口 / IPC 注册 / 高危确认门 / 会话流
+    llm.ts               # OpenAI 兼容调用、SSE 流式、工具循环（≤8 轮）
+    tools.ts             # 工具注册表（47 个）+ 模式过滤 + 目录注入
+    browser-tools.ts     # 浏览器面板 Agent 工具
+    safety.ts            # 危险命令识别 / 确认需求判定（纯函数，供评测复用）
+    skills-core.ts       # 技能解析 / 目录生成 / 模式过滤（纯函数，供评测复用）
+    skills.ts            # 技能装配层 + use_skill 执行体
+    skills/<id>/SKILL.md # 内置技能（frontmatter + 正文）
+    store.ts             # 会话 / 配置 JSON 持久化
+    prompts.ts           # 多角色 system prompt 组装
+    prompts/<role>/*.md  # 4 角色 × 10 类提示词资产
+    memory*.ts           # 记忆分层、提取、冲突、衰减、压缩、调度
+    rag.ts               # 文档分块 + BM25 检索
+    tts.ts / indextts*.ts# 双路 TTS 与缓存
+    terminal.ts / workspace.ts / proactive.ts / reminders.ts / usage.ts
+  preload/               # contextBridge 安全桥接（window.shorekeeper）
+  shared/                # 主进程与渲染层共享类型、事件通道
+  renderer/
+    src/pages/           # Home / Chat / Tasks / Agent / Docs / Memory / Skills
+    src/components/      # 设置、工具开关、工具卡片、浏览器 / 终端面板等 30+ 组件
+                         # ModeIcon.tsx（两模式线性 SVG 图标：对话气泡 / 公文包）
+                         # 含 VoiceSettingsTab.tsx（语音设置页）、settings-utils.ts（用量聚合纯函数）
+                         # chat-icons.tsx / chat-parts.tsx（Chat 抽取的图标与小组件）
+    src/state/ src/utils/# 音乐、组织、UI 偏好、语音输入等（含 chat-utils.ts）
+
+tests/eval.mjs           # 评测集（node:test + esbuild，零新增依赖）
 ```
 
 ## 技术栈
 
-Electron 33 · electron-vite · React 18 · TypeScript 5 · Vite 5
+Electron 33 · electron-vite 2 · React 18 · TypeScript 5 · Vite 5 · echarts 6 · Node 内置测试运行器
 
-## 后续迭代方向
+## 验证与评测
 
-- 流式输出（SSE）
-- Agent 工具循环（读文件 / 跑命令）
-- Skills 技能系统（SKILL.md 发现式）
+```bash
+npm run typecheck   # node + web 双份类型检查
+npm run eval        # 62 条评测：正常 / 边界 / 对抗
+npm run build       # 生产构建（renderer JS 约 977KB，有体积警告）
+```
+
+评测覆盖确认门、Shell 拦截、历史裁剪、Token 估算、时间标签、技能解析与模式过滤（含旧 code 值被拒绝）。当前 **62 条全部通过，0 失败、0 已知缺口**。
+
+## 已知限制
+
+- **权限档位存于渲染层 localStorage**：提示注入仍可能诱导用户降低档位，但档位 3 现在**无法跳过**外部副作用类工具（`git_push` 等）的确认；本地 shell 操作在档位 3 仍免确认。
+- **Shell 拦截是静态启发式**：已支持命令分段与 `cmd` / `powershell` 代理展开，但无法覆盖所有编码/脚本变形；对无法可靠判定的深层嵌套采取 fail-safe 拒绝。
+- **巨型文件**：已完成首轮拆分——`SettingsModal.tsx` 由 3266 行降至 1980 行（语音页抽为 `VoiceSettingsTab.tsx`，纯函数抽为 `settings-utils.ts`），`Chat.tsx` 由 2015 行降至 1977 行（`Chat.tsx` 是从构建产物恢复的 `@ts-nocheck` 文件，只做低风险抽取，主 JSX 结构未动）。`llm.ts` 内聚，不建议拆。
+- **构建体积**：renderer JS 约 977KB，超过 Vite 500KB 警告阈值（既有问题）。
+- **技能为构建期内置**：`src/main/skills/` 下的技能随应用发布；用户自建技能目录（运行时发现 + 文件监听）尚未实现，且不会执行技能自带脚本。
+- **无 LLM 输出质量的回归评测**：现有评测覆盖纯函数与安全判定，未覆盖端到端对话质量。
+
+## 后续方向
+
+- 运行时技能发现（用户目录 + frontmatter 解析 + 来源校验）
 - 插件运行时（manifest + 工具注册）
-- 长期记忆与 RAG
+- 工具循环累计 token / 成本预算
+- `Chat.tsx` 深度拆分（需先脱离 `@ts-nocheck` 构建产物模式）
+- 端到端对话评测集

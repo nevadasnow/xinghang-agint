@@ -1,4 +1,4 @@
-import type { ChatMessage, ConfigInfo, LlmConfig, ModelListResult, Session, TestConnectionResult, ToolCallTrace, ToolCatalogEntry, ToolMode, Project, Group, MusicTrack, UsageStats, ProactiveReason, ProactiveSuggestion, TaskItem, TaskPriority } from '../shared/types'
+import type { ChatMessage, ConfigInfo, LlmConfig, ModelListResult, Session, SkillMeta, TestConnectionResult, ToolCallTrace, ToolCatalogEntry, ToolMode, Project, Group, MusicTrack, UsageStats, ProactiveReason, ProactiveSuggestion, TaskItem, TaskPriority } from '../shared/types'
 import type {
   BrowserAgentActivity,
   BrowserBindResult,
@@ -266,6 +266,8 @@ export interface ShorekeeperApi {
   saveProfile: (profile: Partial<UserProfile>) => Promise<UserProfile>
   testConfig: (cfg: Partial<LlmConfig>) => Promise<TestConnectionResult>
   listModels: (cfg: Partial<LlmConfig>) => Promise<ModelListResult>
+  /** 技能列表（仅元数据；正文由 use_skill 工具在对话中按需加载） */
+  listSkills: () => Promise<SkillMeta[]>
   getToolCatalog: () => Promise<ToolCatalogEntry[]>
   getToolOverrides: () => Promise<Record<string, Record<ToolMode, boolean>>>
   setToolOverride: (toolId: string, mode: ToolMode, enabled: boolean) => Promise<{ ok: boolean; error?: string }>

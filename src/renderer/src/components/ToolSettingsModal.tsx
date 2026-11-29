@@ -6,11 +6,10 @@ interface Props {
   onClose: () => void
 }
 
-type TabKey = 'work' | 'code' | 'learn' | 'chat'
+type TabKey = 'work' | 'learn' | 'chat'
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'work', label: '工作 Work' },
-  { key: 'code', label: '代码 Code' },
   { key: 'learn', label: '学习 Learn' },
   { key: 'chat', label: '聊天 Chat' }
 ]
@@ -128,7 +127,7 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
         </div>
 
         <p className="tools-intro">
-          参照 Shorekeeper 的 ToolToggleSettingsPanel 复刻：按模式（工作/代码/学习/聊天）管理守岸人可调用的工具。
+          参照 Shorekeeper 的 ToolToggleSettingsPanel 复刻：按模式（工作/学习/聊天）管理工具可见性；「代码」工具的开关已并入工作模式。
           开关状态写入 <code>config.json</code> 的 <code>toolModeOverrides</code>，对话时按当前模式过滤并注入提示词。
         </p>
 

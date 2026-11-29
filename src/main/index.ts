@@ -22,6 +22,8 @@ import { buildSystemPrompt, type AgentRoleId } from './prompts'
 import { getUsageStats, recordUsage, resetUsageStats } from './usage'
 import { ASSETS_DIR, CUSTOM_MEDIA_DIR, importMedia, listAssets, openAssetDirInShell } from './assets'
 import { approxTokens, relTimeLabel, trimHistory } from './history'
+import { needsConfirm } from './safety'
+import { listSkillMetas, skillCatalogForMode } from './skills'
 import { renderProfileBlock, renderTaskBlock } from './facts'
 import { mimoProbe, probe, synthesize, synthesizeMiMo, ttsCacheClear, ttsCacheDeleteText, ttsCacheStats } from './tts'
 import {
@@ -151,9 +153,6 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   /** 高危操作确认 / agent 提问的挂起表：toolExecutor 等待渲染层回应 */
   const toolConfirmPending = new Map<string, (allow: boolean) => void>()
   const toolAskPending = new Map<string, (answer: string) => void>()
-  
-  /** 需要用户确认的高危 risk 清单：执行命令 / 控制输入 / 外部副作用（如启动应用） */
-  const CONFIRM_RISKS: Array<'shell' | 'input-control' | 'external_side_effect'> = ['shell', 'input-control', 'external_side_effect']
   
   /** 把工具调用压缩成一行可读摘要，展示「目的」 */
   function summarizeToolCall(tool: { name: string }, args: Record<string, unknown>): string {
@@ -332,7 +331,7 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   backgroundColor: '#F2F7FD',
   // 隐藏原生标题栏，由渲染层自绘（参考 D:\守岸人agent 的做法）
   titleBarStyle: 'hidden',
-  title: `${agentRoleName(loadConfig().agentRole)} · 星航陪伴`,
+  title: '星海陪伴终端',
   webPreferences: {
   preload: join(__dirname, '../preload/index.js'),
   contextIsolation: true,
@@ -691,7 +690,23 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   const attachBlock = ragBlock || (attachNames.length > 0 ? renderFilesFull(attachNames) : '')
   const memoryBlock = [autoBlock, attachBlock].filter(Boolean).join('\n\n')
   if (memoryBlock) console.log(`[rag] query=${lastUserText.slice(0, 60)} hits=${(memoryBlock.match(/^\d+\./gm) || []).length}`)
-  const system = buildSystemPrompt(
+  // 先算当前模式启用的工具：技能目录只在 use_skill 可调用时注入，避免「目录可见但工具不可用」
+  const enabledTools = payload.mode === 'chat'
+  ? cfg.chatToolsEnabled
+  ? toolRegistry.getAllTools().filter((t) => {
+  const ov = cfg.toolModeOverrides[t.id]
+  return !t.deprecated && t.enabled && ((t.chatBuiltin && ov?.chat !== false) || ov?.chat === true)
+  })
+  : toolRegistry.getAllTools().filter((t) => !t.deprecated && t.enabled && t.chatBuiltin && cfg.toolModeOverrides[t.id]?.chat !== false)
+  : toolRegistry.getAllTools().filter((t) => {
+  if (t.deprecated || !t.enabled) return false
+  const ov = cfg.toolModeOverrides[t.id]
+  if (ov && ov[payload.mode] !== undefined) return ov[payload.mode]
+  if (t.modes.length === 0) return true
+  return t.modes.includes(payload.mode)
+  })
+
+  let system = buildSystemPrompt(
   payload.mode,
   undefined,
   sessionTimingFacts(payload.sessionId),
@@ -700,6 +715,11 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   renderTaskBlock(listTasks()),
   memoryBlock
   )
+  // 技能目录只注入元数据（几十 token）；正文由模型按需通过 use_skill 加载，不预占上下文
+  if (enabledTools.some((t) => t.id === 'use_skill')) {
+  const skillCatalog = skillCatalogForMode(payload.mode, cfg.skillModeOverrides)
+  if (skillCatalog) system = `${system}\n\n---\n\n${skillCatalog}`
+  }
   // 工具目录不直接拼进 system：交给 chatCompletionStream 在带 tools 请求时注入，降级纯文本时自动移除
   const catalog = buildToolCatalog(payload.mode, cfg)
   // 回放前剥掉 UI 留痕字段（toolCalls / reasoning / attachments），避免把非标准字段送回模型接口
@@ -724,21 +744,6 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   }
   
   // 把当前模式启用的工具转成 function calling 参数，交给模型自动调用
-  const enabledTools = payload.mode === 'chat'
-  ? cfg.chatToolsEnabled
-  ? toolRegistry.getAllTools().filter((t) => {
-  const ov = cfg.toolModeOverrides[t.id]
-  return !t.deprecated && t.enabled && ((t.chatBuiltin && ov?.chat !== false) || ov?.chat === true)
-  })
-  : toolRegistry.getAllTools().filter((t) => !t.deprecated && t.enabled && t.chatBuiltin && cfg.toolModeOverrides[t.id]?.chat !== false)
-  : toolRegistry.getAllTools().filter((t) => {
-  if (t.deprecated || !t.enabled) return false
-  const ov = cfg.toolModeOverrides[t.id]
-  if (ov && ov[payload.mode] !== undefined) return ov[payload.mode]
-  if (t.modes.length === 0) return true
-  return t.modes.includes(payload.mode)
-  })
-  
   const tools: ChatToolSpec[] = enabledTools.map((t) => ({
   name: t.id,
   description: `${t.name}。${t.description}`,
@@ -786,7 +791,8 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   // 本机权限为「完全权限」（档位 3）时视为已授权，直接执行不再逐次确认；其余档位都要确认。
   const cfgNow = loadConfig()
   const perm = Number(payload.permLevel ?? 1)
-  if (cfgNow.confirmDangerousTools !== false && perm < 3 && CONFIRM_RISKS.includes(tool.risk as (typeof CONFIRM_RISKS)[number])) {
+  // 判定逻辑在 safety.ts（纯函数），评测集与生产共用同一份
+  if (needsConfirm(tool, cfgNow.confirmDangerousTools !== false, perm)) {
     const allowed = await requestToolConfirm(sender, tool, args)
     if (!allowed) return `用户拒绝了该操作（${tool.name}），请立即停止该动作，并向用户说明原因或询问替代方案。`
   }
@@ -1384,7 +1390,7 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   ipcMain.handle('tools:setOverride', (_e, payload: { toolId: string; mode: ToolMode; enabled: boolean }) => {
   const p = payload
   if (!p?.toolId || !p?.mode) return { ok: false, error: 'missing toolId or mode' }
-  const validModes: ToolMode[] = ['chat', 'code', 'work', 'learn']
+  const validModes: ToolMode[] = ['chat', 'work', 'learn']
   if (!validModes.includes(p.mode)) return { ok: false, error: 'invalid mode' }
   const current = loadConfig()
   const next: Record<string, Record<ToolMode, boolean>> = { ...current.toolModeOverrides }
@@ -1398,6 +1404,9 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   saveConfig({ ...current, chatToolsEnabled: enabled !== false })
   return { ok: true }
   })
+
+  // ---------- 技能（只读元数据；正文由 use_skill 工具按需加载） ----------
+  ipcMain.handle('skills:list', () => listSkillMetas())
   
   // ---------- 终端（规格 5 三：真执行 + 流式输出） ----------
   ipcMain.handle(
@@ -1556,7 +1565,7 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   if (img.isEmpty()) return // 没图标就不做托盘，避免出现空白图标
   
   trayRef = new Tray(img.resize({ width: 16, height: 16 }))
-  trayRef.setToolTip(`${agentRoleName(loadConfig().agentRole)} · 星航陪伴`)
+  trayRef.setToolTip('星海陪伴终端')
   trayRef.setContextMenu(
   Menu.buildFromTemplate([
   { label: `显示${agentRoleName(loadConfig().agentRole)}`, click: () => showMainWindow() },

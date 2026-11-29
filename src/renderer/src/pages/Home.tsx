@@ -10,10 +10,11 @@ import Motes from '../components/Motes'
 import { ButterflyDefs } from '../components/ButterflySymbol'
 import Rail from '../components/Rail'
 import ModeSwitcher from '../components/ModeSwitcher'
+import { modeIconNode } from '../components/ModeIcon'
 import MusicCard from '../components/MusicCard'
 export default Home
 
-function Home({ onStart, onAsk, config, onOpenSettings, onOpenProfile, onTasks, onAgent, onDocs, onMemory, onCommand }) {
+function Home({ onStart, onAsk, config, onOpenSettings, onOpenProfile, onTasks, onAgent, onDocs, onMemory, onSkills, onCommand }) {
   const [sessions, setSessions] = reactExports.useState([]);
   const [reminders, setReminders] = reactExports.useState([]);
   const [seg, setSeg] = reactExports.useState("chat");
@@ -139,6 +140,7 @@ function Home({ onStart, onAsk, config, onOpenSettings, onOpenProfile, onTasks, 
         onAgent,
         onToggleDocs: onDocs,
         onToggleMemory: onMemory,
+        onSkills,
         onCommand
       }
     ),
@@ -281,7 +283,7 @@ function Home({ onStart, onAsk, config, onOpenSettings, onOpenProfile, onTasks, 
             ] }),
             recent.length === 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "recent-empty", children: "还没有会话记录" }),
             recent.map((s) => /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", className: "recent", onClick: () => onStart(s.mode), children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "m", "aria-hidden": "true", children: MODE_META[s.mode].icon }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "m", "aria-hidden": "true", children: modeIconNode(s.mode) }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "t", children: s.title }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w", children: relTime(s.updatedAt) })
             ] }, s.id)),
@@ -386,9 +388,8 @@ function remindTime(r2, now) {
 }
 
 const MODE_META = {
-  chat: { label: "聊天", icon: "◈", desc: "陪伴与对话" },
-  code: { label: "代码", icon: "</>", desc: "编程助手" },
-  work: { label: "工作", icon: "▤", desc: "办公助手" }
+  chat: { label: "聊天", desc: "陪伴与对话" },
+  work: { label: "工作", desc: "办公、整理与编程任务" }
 };
 
 function relTime(ts) {
