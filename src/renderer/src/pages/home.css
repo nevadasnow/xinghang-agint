@@ -4440,47 +4440,15 @@ button.profile-star:hover { color: var(--gold); transform: scale(1.12); }
   font-weight: 600;
 }
 .imb-label svg { color: var(--sk-accent); }
-.imb-select-wrap {
-  position: relative;
-  flex: 1 1 240px;
-  min-width: 180px;
-}
-.imb-select {
-  width: 100%;
-  padding: 7px 28px 7px 11px;
-  border: 1px solid var(--stroke-strong, var(--stroke));
-  border-radius: 8px;
+.imb-scope {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
   background: var(--card-solid);
-  color: var(--text-1);
-  font-size: var(--fs-sm);
-  cursor: pointer;
-  appearance: none;
-  outline: none;
-  transition: border-color 0.16s ease;
-}
-.imb-select:hover { border-color: var(--sk-accent); }
-.imb-select-wrap::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  width: 6px;
-  height: 6px;
-  border-right: 1.6px solid var(--text-3);
-  border-bottom: 1.6px solid var(--text-3);
-  transform: translateY(-70%) rotate(45deg);
-  pointer-events: none;
-}
-.imb-logo {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  background: #f4f7fb;
   border: 1px solid var(--stroke);
 }
+.imb-scope .insight-range-btn { min-width: auto; padding: 4px 12px; }
 .imb-hint {
   flex: 1 1 100%;
   color: var(--text-3);
@@ -4488,6 +4456,91 @@ button.profile-star:hover { color: var(--gold); transform: scale(1.12); }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.imb-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: -4px;
+}
+.imb-chips-tip,
+.imb-none {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.imb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: var(--bg-input, var(--card-solid));
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  max-width: 190px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+.imb-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imb-chip:hover { border-color: var(--sk-accent); color: var(--text-1); }
+.imb-chip.on {
+  border-color: color-mix(in srgb, var(--sk-accent) 60%, transparent);
+  background: color-mix(in srgb, var(--sk-accent) 14%, var(--card-solid));
+  color: var(--accent-ink, var(--sk-accent));
+  font-weight: 600;
+}
+.imb-chip.clear {
+  border-style: dashed;
+  color: var(--text-3);
+}
+.insight-chart-legend {
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+.insight-pie-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--stroke);
+}
+.insight-pie-toggle .insight-range-btn {
+  min-width: auto;
+  padding: 3px 8px;
+  font-size: 11px;
+}
+.um-share {
+  margin-left: auto;
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sk-accent) 12%, var(--card-solid));
+  color: var(--accent-ink, var(--sk-accent));
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+.um-bar {
+  height: 4px;
+  margin-top: 5px;
+  border-radius: 3px;
+  background: var(--stroke);
+  overflow: hidden;
+}
+.um-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--sk-accent);
 }
 
 .insight-kpis {
@@ -4564,16 +4617,65 @@ button.profile-star:hover { color: var(--gold); transform: scale(1.12); }
   width: 100%;
 }
 
+/* 热力图：月份行 + 星期列 + 格子 + 底部说明 */
+.heat-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.heat-month-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.heat-axis-spacer { width: 16px; flex: none; }
+.heat-months {
+  display: grid;
+  grid-template-columns: repeat(8, 13px);
+  gap: 5px;
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1.2;
+}
+.heat-months span { white-space: nowrap; }
+.heat-main {
+  display: flex;
+  gap: 6px;
+}
+.heat-days {
+  display: grid;
+  grid-template-rows: repeat(7, 13px);
+  gap: 4px;
+  width: 16px;
+  flex: none;
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 13px;
+  text-align: center;
+}
 .heat-grid {
   display: flex;
   align-items: flex-end;
   gap: 5px;
-  flex-wrap: wrap;
 }
 .heat-col {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+.heat-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+.heat-note {
+  color: var(--text-3);
+  font-size: 10.5px;
 }
 .heat-cell {
   width: 13px;

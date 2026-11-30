@@ -15,7 +15,8 @@ echarts.use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, Leg
 
 type Range = 'today' | '7d' | '30d'
 type SortKey = 'recent' | 'tokens' | 'context'
-const ALL = '__all__'
+/** 统计范围：全部模型 / 自选若干模型（多选对比） */
+type Scope = 'all' | 'picked'
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 const dayKey = (ts: number): string => {
@@ -49,25 +50,36 @@ function logoOf(provider: string): VendorLogoName {
   return 'custom'
 }
 
-/** 汇总若干天的数据；modelKey=ALL 时取全量，否则只取该模型条目 */
-function sumDays(days: Record<string, DailyUsage> | undefined, keys: string[], modelKey: string) {
+/** 模型 key → 简短显示名（用于对比图例） */
+function shortModel(key: string): string {
+  const { provider, model } = splitModelKey(key)
+  return (provider ? provider.split('（')[0] + '·' : '') + model
+}
+
+/** 模型的纯模型名（会话 byModel 用纯名，不含 provider） */
+const plainName = (key: string): string => splitModelKey(key).model
+
+/** 汇总若干天；modelKeys=null 表示全部，否则只累加指定模型集合（支持多选对比） */
+function sumDays(days: Record<string, DailyUsage> | undefined, keys: string[], modelKeys: string[] | null) {
   let calls = 0, prompt = 0, completion = 0, total = 0, hit = 0, miss = 0, durationMs = 0, timedCalls = 0
   for (const k of keys) {
     const d = days?.[k]
     if (!d) continue
-    if (modelKey === ALL) {
+    if (modelKeys === null) {
       calls += d.calls; prompt += d.promptTokens; completion += d.completionTokens
       total += d.totalTokens; hit += d.cacheHitTokens; miss += d.cacheMissTokens
       for (const e of Object.values(d.byModel ?? {})) {
         durationMs += e.durationMs ?? 0; timedCalls += e.timedCalls ?? 0
       }
     } else {
-      const e: ModelUsageEntry | undefined = d.byModel?.[modelKey]
-      if (!e) continue
-      calls += e.calls; prompt += e.promptTokens; completion += e.completionTokens
-      total += e.promptTokens + e.completionTokens
-      hit += e.cacheHitTokens; miss += e.cacheMissTokens
-      durationMs += e.durationMs ?? 0; timedCalls += e.timedCalls ?? 0
+      for (const mk of modelKeys) {
+        const e: ModelUsageEntry | undefined = d.byModel?.[mk]
+        if (!e) continue
+        calls += e.calls; prompt += e.promptTokens; completion += e.completionTokens
+        total += e.promptTokens + e.completionTokens
+        hit += e.cacheHitTokens; miss += e.cacheMissTokens
+        durationMs += e.durationMs ?? 0; timedCalls += e.timedCalls ?? 0
+      }
     }
   }
   return { calls, prompt, completion, total, hit, miss, durationMs, timedCalls }
@@ -76,22 +88,21 @@ function sumDays(days: Record<string, DailyUsage> | undefined, keys: string[], m
 interface Props {
   usage: UsageStats
   theme: string
-  /** 当前配置模型的复合 key：provider/model，用于默认筛选 */
-  currentModelKey: string
   onRefresh: () => Promise<void>
   onClear: () => Promise<void>
 }
 
-export default function UsageInsights({ usage, theme, currentModelKey, onRefresh, onClear }: Props) {
+export default function UsageInsights({ usage, theme, onRefresh, onClear }: Props) {
   const [range, setRange] = useState<Range>('7d')
   const [dayFilter, setDayFilter] = useState<string | null>(null)
   const [sortKey, setSortKey] = useState<SortKey>('recent')
   const [query, setQuery] = useState('')
   const [sessions, setSessions] = useState<Session[]>([])
-  const [selectedModel, setSelectedModel] = useState(currentModelKey || ALL)
-
-  // 配置里切换了当前模型时，自动跟随（用户手动选过其它模型则仍允许覆盖）
-  useEffect(() => { if (currentModelKey) setSelectedModel(currentModelKey) }, [currentModelKey])
+  /** 默认全部模型；用户勾选模型后进入多选对比 */
+  const [scope, setScope] = useState<Scope>('all')
+  const [picked, setPicked] = useState<string[]>([])
+  /** 环图口径：模型占比（对比） / Token 构成 */
+  const [pieMode, setPieMode] = useState<'model' | 'compose'>('model')
 
   useEffect(() => {
     let alive = true
@@ -105,46 +116,50 @@ export default function UsageInsights({ usage, theme, currentModelKey, onRefresh
     return Array.from({ length: n }, (_, i) => shiftDay(today, -(n - 1 - i)))
   }, [range, today])
 
-  /** 可选模型：历史有记录的 + 当前配置模型（即使还没产生数据） */
+  /** 用过的模型列表（有记录的）+ 上次使用时间倒序 —— 供 chip 选取 */
   const modelOptions = useMemo(() => {
-    const rows = Object.entries(usage.byModel ?? {}).map(([key, m]) => ({
-      key, lastAt: m.lastAt ?? 0, current: key === currentModelKey
-    }))
-    if (currentModelKey && !rows.some((r) => r.key === currentModelKey)) {
-      rows.push({ key: currentModelKey, lastAt: Date.now(), current: true })
-    }
-    rows.sort((a, b) => Number(b.current) - Number(a.current) || b.lastAt - a.lastAt)
-    return rows
-  }, [usage.byModel, currentModelKey])
+    return Object.entries(usage.byModel ?? {})
+      .map(([key, m]) => ({ key, lastAt: m.lastAt ?? 0 }))
+      .sort((a, b) => b.lastAt - a.lastAt)
+  }, [usage.byModel])
 
-  const sums = useMemo(() => sumDays(usage.daily, periodKeys, selectedModel), [usage.daily, periodKeys, selectedModel])
+  const activeKeys = useMemo<string[] | null>(() => scope === 'all' ? null : picked, [scope, picked])
+  const sums = useMemo(() => sumDays(usage.daily, periodKeys, activeKeys), [usage.daily, periodKeys, activeKeys])
   const cacheRate = sums.hit + sums.miss > 0 ? Math.round((sums.hit / (sums.hit + sums.miss)) * 100) : null
   const avgMs = sums.timedCalls > 0 ? sums.durationMs / sums.timedCalls : null
-  const selName = selectedModel === ALL ? '' : splitModelKey(selectedModel).model
 
-  const selectedLabel = useMemo(() => {
-    if (selectedModel === ALL) return '全部模型'
-    const { provider, model } = splitModelKey(selectedModel)
-    return (provider ? provider.split('（')[0] + ' · ' : '') + model
-  }, [selectedModel])
+  /** 会话筛选用的纯模型名集合 */
+  const activePlain = useMemo(() => activeKeys ? activeKeys.map(plainName) : [], [activeKeys])
 
-  /** KPI：活跃会话 = 区间内更新且带 tokenUsage，命中当前筛选模型的会话 */
+  const scopeLabel = scope === 'all'
+    ? `全部模型 · ${modelOptions.length} 个用过的模型汇总`
+    : `自选对比 · ${picked.length} 个模型`
+
+  const toggleModel = (key: string): void => {
+    setPicked((prev) => {
+      const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+      setScope(next.length ? 'picked' : 'all')
+      return next
+    })
+  }
+
+  /** KPI：活跃会话 = 区间内更新且带 tokenUsage，命中所选模型的会话 */
   const activeSessions = useMemo(() => {
     const set = new Set(periodKeys)
     return sessions.filter((s) => {
       if (!s.tokenUsage || !set.has(dayKey(s.updatedAt))) return false
-      if (selectedModel === ALL) return true
-      return Object.keys(s.tokenUsage.byModel ?? {}).includes(selName)
+      if (!activePlain.length) return true
+      return Object.keys(s.tokenUsage.byModel ?? {}).some((m) => activePlain.includes(m))
     }).length
-  }, [sessions, periodKeys, selectedModel, selName])
+  }, [sessions, periodKeys, activePlain])
 
-  /** 会话卡片：按当前模型/日期/搜索/排序过滤 */
+  /** 会话卡片：按模型/日期/搜索/排序过滤 */
   const cardSessions = useMemo(() => {
     const q = query.trim().toLowerCase()
     const list = sessions.filter((s) => {
       if (!s.tokenUsage) return false
       if (dayFilter && dayKey(s.updatedAt) !== dayFilter) return false
-      if (selectedModel !== ALL && !Object.keys(s.tokenUsage.byModel ?? {}).includes(selName)) return false
+      if (activePlain.length && !Object.keys(s.tokenUsage.byModel ?? {}).some((m) => activePlain.includes(m))) return false
       if (q && !s.title.toLowerCase().includes(q)) return false
       return true
     })
@@ -154,7 +169,30 @@ export default function UsageInsights({ usage, theme, currentModelKey, onRefresh
       return b.updatedAt - a.updatedAt
     })
     return list
-  }, [sessions, dayFilter, query, sortKey, selectedModel, selName])
+  }, [sessions, dayFilter, query, sortKey, activePlain])
+
+  /** 区间内按模型聚合（用于对比图例与环图） */
+  const modelTotals = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const k of periodKeys) {
+      for (const [mk, e] of Object.entries(usage.daily?.[k]?.byModel ?? {})) {
+        map.set(mk, (map.get(mk) ?? 0) + (e.promptTokens + e.completionTokens))
+      }
+    }
+    return Array.from(map.entries())
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1])
+  }, [usage.daily, periodKeys])
+
+  /** 对比图展示的模型：全量时取前 6 + 其他；自选时只展示所选 */
+  const compareKeys = useMemo(() => {
+    const rows = activeKeys ? modelTotals.filter(([k]) => activeKeys.includes(k)) : modelTotals
+    if (rows.length <= 6) return rows.map(([k]) => k)
+    const top = rows.slice(0, 6).map(([k]) => k)
+    return [...top, '__other__']
+  }, [activeKeys, modelTotals])
+
+  const legendNames = useMemo(() => compareKeys.map((k) => k === '__other__' ? '其他' : shortModel(k)), [compareKeys])
 
   const barRef = useRef<HTMLDivElement | null>(null)
   const pieRef = useRef<HTMLDivElement | null>(null)
@@ -166,43 +204,87 @@ export default function UsageInsights({ usage, theme, currentModelKey, onRefresh
     const lineColor = cssVar('--line-hi', '#e2e8f0')
     const accent = cssVar('--accent', '#5b8def')
     const axisStyle = { color: subColor, fontSize: 10.5 }
-    const tip = { triggerOn: 'click' as const, renderMode: 'richText' as const, confine: true }
+    // 悬停即显示（原来是点击才弹）
+    const tip = { triggerOn: 'mousemove' as const, renderMode: 'richText' as const, confine: true }
     const fmtAxis = (v: number): string => (v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : v >= 1000 ? (v / 1000).toFixed(0) + 'k' : String(v))
 
     const bar = echarts.init(barRef.current)
     const days = periodKeys.slice(-7)
-    const tokens = days.map((k) => sumDays(usage.daily, [k], selectedModel).total)
-    // 平均响应耗时（秒）：同一天该模型的累计耗时 / 计入耗时的调用数
-    const latencies = days.map((k) => {
-      const s = sumDays(usage.daily, [k], selectedModel)
+    /** 每天按模型的 Token 明细（堆叠柱） */
+    const perDay = days.map((dk) => {
+      const d = usage.daily?.[dk]
+      const m: Record<string, number> = {}
+      for (const [key, e] of Object.entries(d?.byModel ?? {})) {
+        if (activeKeys && !activeKeys.includes(key)) continue
+        m[key] = (m[key] ?? 0) + e.promptTokens + e.completionTokens
+      }
+      return m
+    })
+    const dayTotals = perDay.map((m) => Object.values(m).reduce((a, b) => a + b, 0))
+    const latencies = days.map((dk) => {
+      const s = sumDays(usage.daily, [dk], activeKeys)
       return s.timedCalls > 0 ? Number((s.durationMs / s.timedCalls / 1000).toFixed(2)) : 0
     })
+    const barSeries = compareKeys.map((key, idx) => ({
+      name: key === '__other__' ? '其他' : shortModel(key),
+      type: 'bar',
+      stack: 'tokens',
+      barMaxWidth: 30,
+      emphasis: { focus: 'series' as const },
+      itemStyle: { color: key === '__other__' ? subColor : CHART_PALETTE[idx % CHART_PALETTE.length] },
+      data: perDay.map((m) => {
+        if (key === '__other__') {
+          let sum = 0
+          for (const [k, v] of Object.entries(m)) if (!compareKeys.includes(k)) sum += v
+          return sum
+        }
+        return m[key] ?? 0
+      })
+    }))
     bar.setOption({
-      grid: { left: 44, right: 46, top: 30, bottom: 26, containLabel: true },
-      tooltip: { ...tip, trigger: 'axis', formatter: (ps: any) => {
+      grid: { left: 44, right: 46, top: compareKeys.length > 1 ? 52 : 30, bottom: 26, containLabel: true },
+      legend: compareKeys.length > 1
+        ? { top: 2, left: 'center', textStyle: { color: subColor, fontSize: 10 }, itemWidth: 11, itemHeight: 7, type: 'scroll' }
+        : undefined,
+      tooltip: { ...tip, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps: any) => {
         if (!ps?.length) return ''
         const i = ps[0].dataIndex
-        return days[i] + String.fromCharCode(10) + 'Tokens ' + tokens[i].toLocaleString() + (latencies[i] > 0 ? String.fromCharCode(10) + '平均响应 ' + latencies[i].toFixed(2) + 's' : '')
+        const lines: string[] = [days[i]]
+        for (const p of ps) {
+          if (p.seriesType === 'bar' && p.value > 0) lines.push(p.marker + ' ' + p.seriesName + ' ' + Number(p.value).toLocaleString() + ' tok')
+        }
+        lines.push('合计 ' + dayTotals[i].toLocaleString() + ' tokens')
+        if (latencies[i] > 0) lines.push('平均响应 ' + latencies[i].toFixed(2) + 's')
+        return lines.join(String.fromCharCode(10))
       } },
-      xAxis: { type: 'category', data: days.map((d) => d.slice(5)), axisLabel: axisStyle, axisLine: { lineStyle: { color: lineColor } } },
+      xAxis: { type: 'category', data: days.map((dd) => dd.slice(5)), axisLabel: axisStyle, axisLine: { lineStyle: { color: lineColor } } },
       yAxis: [
         { type: 'value', axisLabel: { ...axisStyle, formatter: fmtAxis }, splitLine: { lineStyle: { color: lineColor } } },
         { type: 'value', axisLabel: { ...axisStyle, formatter: (v: number) => v.toFixed(1) + 's' }, splitLine: { show: false } }
       ],
       series: [
-        { name: 'Tokens', type: 'bar', data: tokens, barMaxWidth: 24, itemStyle: { color: accent, borderRadius: [4, 4, 0, 0] } },
-        { name: '平均响应', type: 'line', yAxisIndex: 1, data: latencies, smooth: true, symbolSize: 5, connectNulls: false, lineStyle: { width: 2, color: CHART_PALETTE[2] }, itemStyle: { color: CHART_PALETTE[2] } }
+        ...barSeries,
+        { name: '平均响应', type: 'line', yAxisIndex: 1, data: latencies, smooth: true, symbolSize: 5, connectNulls: false,
+          lineStyle: { width: 2, color: accent }, itemStyle: { color: accent } }
       ]
     } as EChartsCoreOption)
 
     const pie = echarts.init(pieRef.current)
-    // Token 构成：输入（未命中）/ 输出 / 缓存命中，跟随选中模型
-    const miss = sums.prompt - sums.hit
-    const parts = [
-      { name: '输入', value: Math.max(0, miss) },
-      { name: '输出', value: sums.completion },
-      { name: '缓存命中', value: sums.hit }
-    ].filter((p) => p.value > 0)
+    let parts: Array<{ name: string; value: number }> = []
+    if (pieMode === 'model') {
+      // 模型占比对比
+      parts = modelTotals
+        .filter(([k]) => !activeKeys || activeKeys.includes(k))
+        .slice(0, 8)
+        .map(([k, v]) => ({ name: shortModel(k), value: v }))
+    } else {
+      const miss = sums.prompt - sums.hit
+      parts = [
+        { name: '输入', value: Math.max(0, miss) },
+        { name: '输出', value: sums.completion },
+        { name: '缓存命中', value: sums.hit }
+      ].filter((p) => p.value > 0)
+    }
     pie.setOption({
       tooltip: { ...tip, trigger: 'item', formatter: (p: any) => p ? p.name + String.fromCharCode(10) + p.value.toLocaleString() + ' tokens（' + p.percent + '%）' : '' },
       legend: { bottom: 0, left: 'center', textStyle: { color: textColor, fontSize: 10.5 }, itemWidth: 12, itemHeight: 8, type: 'scroll' },
@@ -222,9 +304,9 @@ export default function UsageInsights({ usage, theme, currentModelKey, onRefresh
       window.removeEventListener('resize', onResize)
       bar.dispose(); pie.dispose()
     }
-  }, [usage.daily, sums, periodKeys, selectedModel, theme])
+  }, [usage.daily, sums, periodKeys, activeKeys, compareKeys, modelTotals, pieMode, theme])
 
-  /** 最近 8 周热力图：列=周（旧→新），行=周一到周日，跟随选中模型 */
+  /** 最近 8 周热力图：列=周（旧→新），行=周一到周日，跟随所选模型 */
   const heat = useMemo(() => {
     const weeks: Array<Array<{ key: string; value: number }>> = []
     for (let w = 7; w >= 0; w--) {
@@ -232,23 +314,32 @@ export default function UsageInsights({ usage, theme, currentModelKey, onRefresh
       for (let dow = 0; dow < 7; dow++) {
         const d = new Date(today.getFullYear(), today.getMonth(), d0(today) - (w * 7) - (6 - dow))
         const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-        col.push({ key, value: sumDays(usage.daily, [key], selectedModel).total })
+        col.push({ key, value: sumDays(usage.daily, [key], activeKeys).total })
       }
       weeks.push(col)
     }
+    // 月份引导：该周周四跨到新月份时标注
+    const months = weeks.map((col, wi) => {
+      const mid = col[3]?.key ?? col[0].key
+      const month = mid.slice(5, 7)
+      const prevMid = wi > 0 ? (weeks[wi - 1][3]?.key ?? weeks[wi - 1][0].key) : ''
+      return prevMid.slice(5, 7) === month ? '' : `${Number(month)}月`
+    })
     const max = Math.max(1, ...weeks.flat().map((c) => c.value))
-    return { weeks, max }
-  }, [usage.daily, today, selectedModel])
+    return { weeks, months, max }
+  }, [usage.daily, today, activeKeys])
 
-  /** 按模型明细：点击行即切换筛选 */
+  /** 按模型明细：点击行加入/移出对比集合；占比固定以全部模型为分母，避免自选时失真 */
   const modelRows = useMemo(() => {
+    const allTotal = Object.values(usage.byModel ?? {}).reduce((a, e) => a + e.promptTokens + e.completionTokens, 0)
     return Object.entries(usage.byModel ?? {})
       .map(([key, m]) => {
         const { provider, model, legacy } = splitModelKey(key)
         const rate = m.cacheHitTokens + m.cacheMissTokens > 0
           ? Math.round((m.cacheHitTokens / (m.cacheHitTokens + m.cacheMissTokens)) * 100) : null
         const avg = (m.timedCalls ?? 0) > 0 ? (m.durationMs ?? 0) / (m.timedCalls ?? 0) : null
-        return { key, provider, model, legacy, m, rate, avg }
+        const share = allTotal > 0 ? Math.round(((m.promptTokens + m.completionTokens) / allTotal) * 100) : 0
+        return { key, provider, model, legacy, m, rate, avg, share }
       })
       .sort((a, b) => b.m.lastAt - a.m.lastAt)
   }, [usage.byModel])
@@ -262,7 +353,7 @@ export default function UsageInsights({ usage, theme, currentModelKey, onRefresh
       <div className="insight-head">
         <div>
           <div className="insight-title">用量洞察</div>
-          <p className="appearance-hint">本机模型的 Token 用量、响应耗时与缓存效率。数据仅保存在本地，按所选模型统计。</p>
+          <p className="appearance-hint">本机模型的 Token 用量、响应耗时与缓存效率。默认汇总全部模型，可勾选模型横向对比；数据仅保存在本地。</p>
         </div>
         <div className="insight-range" role="group" aria-label="时间范围">
           {([['today', '今天'], ['7d', '7 天'], ['30d', '30 天']] as Array<[Range, string]>).map(([id, label]) => (
@@ -271,22 +362,37 @@ export default function UsageInsights({ usage, theme, currentModelKey, onRefresh
         </div>
       </div>
 
-      {/* 模型选择器：默认当前使用模型，可切换历史用过的模型 */}
+      {/* 模型范围：默认全部；用过的模型以 chip 列出，可多选对比 */}
       <div className="insight-model-bar">
-        <span className="imb-label"><ModelIcon size={15} /> 统计模型</span>
-        <div className="imb-select-wrap">
-          <select className="imb-select" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setDayFilter(null) }} aria-label="选择统计模型">
-            <option value={ALL}>全部模型（汇总）</option>
-            {modelOptions.map((o) => {
-              const { provider, model } = splitModelKey(o.key)
-              return <option key={o.key} value={o.key}>{o.current ? '● 当前 · ' : ''}{(provider ? provider.split('（')[0] + ' · ' : '') + model}</option>
-            })}
-          </select>
+        <span className="imb-label"><ModelIcon size={15} /> 模型范围</span>
+        <div className="imb-scope" role="group" aria-label="统计范围">
+          <button type="button" className={'insight-range-btn' + (scope === 'all' ? ' on' : '')} onClick={() => { setScope('all'); setPicked([]); setDayFilter(null) }}>全部模型</button>
+          <button type="button" className={'insight-range-btn' + (scope === 'picked' ? ' on' : '')} onClick={() => { if (!picked.length && modelOptions.length) setPicked([modelOptions[0].key]); setScope('picked'); setDayFilter(null) }}>自选对比</button>
         </div>
-        {selectedModel !== ALL && (
-          <span className="imb-logo"><VendorLogo name={logoOf(splitModelKey(selectedModel).provider)} size={16} /></span>
+        <span className="imb-hint">{scopeLabel}</span>
+      </div>
+      <div className="imb-chips" role="group" aria-label="用过的模型">
+        <span className="imb-chips-tip">用过的模型（点击加入/移出对比）：</span>
+        {modelOptions.length === 0 && <span className="imb-none">暂无记录</span>}
+        {modelOptions.map((o) => {
+          const on = scope === 'picked' && picked.includes(o.key)
+          const { provider, model } = splitModelKey(o.key)
+          return (
+            <button
+              key={o.key}
+              type="button"
+              className={'imb-chip' + (on ? ' on' : '')}
+              title={`${provider ? provider + ' · ' : ''}${model}`}
+              onClick={() => { toggleModel(o.key); setDayFilter(null) }}
+            >
+              <VendorLogo name={logoOf(provider)} size={13} />
+              <span>{model}</span>
+            </button>
+          )
+        })}
+        {scope === 'picked' && picked.length > 0 && (
+          <button type="button" className="imb-chip clear" onClick={() => { setPicked([]); setScope('all') }}>清除对比</button>
         )}
-        <span className="imb-hint">{selectedLabel}</span>
       </div>
 
       <div className="insight-kpis">
@@ -300,11 +406,17 @@ export default function UsageInsights({ usage, theme, currentModelKey, onRefresh
 
       <div className="insight-charts">
         <div className="insight-card">
-          <div className="insight-card-head"><span className="ich-ic"><ChartIcon /></span><span>用量趋势 · 近 7 天</span><span className="ich-sub">Tokens / 平均响应</span></div>
+          <div className="insight-card-head"><span className="ich-ic"><ChartIcon /></span><span>用量趋势 · 近 7 天</span><span className="ich-sub">悬停查看明细</span></div>
           <div ref={barRef} className="insight-chart-box" />
+          {legendNames.length > 1 && <div className="insight-chart-legend">柱色对应模型：{legendNames.join(' · ')}</div>}
         </div>
         <div className="insight-card">
-          <div className="insight-card-head"><span className="ich-ic"><TokensIcon /></span><span>Token 构成</span><span className="ich-sub">输入 / 输出 / 缓存</span></div>
+          <div className="insight-card-head"><span className="ich-ic"><TokensIcon /></span><span>{pieMode === 'model' ? '模型 Token 占比' : 'Token 构成'}</span>
+            <span className="ich-sub insight-pie-toggle">
+              <button type="button" className={'insight-range-btn' + (pieMode === 'model' ? ' on' : '')} onClick={() => setPieMode('model')}>按模型</button>
+              <button type="button" className={'insight-range-btn' + (pieMode === 'compose' ? ' on' : '')} onClick={() => setPieMode('compose')}>按构成</button>
+            </span>
+          </div>
           <div ref={pieRef} className="insight-chart-box" />
         </div>
       </div>
@@ -313,24 +425,40 @@ export default function UsageInsights({ usage, theme, currentModelKey, onRefresh
         <div className="insight-card-head"><span className="ich-ic"><HeatIcon /></span><span>活动热力图 · 近 8 周</span>
           {selectedDayLabel && <button type="button" className="insight-chip on" onClick={() => setDayFilter(null)}>{selectedDayLabel} ✕</button>}
         </div>
-        <div className="heat-grid">
-          {heat.weeks.map((col, wi) => (
-            <div className="heat-col" key={wi}>
-              {col.map((cell) => {
-                const level = cell.value <= 0 ? 0 : cell.value / heat.max < 0.25 ? 1 : cell.value / heat.max < 0.5 ? 2 : cell.value / heat.max < 0.75 ? 3 : 4
-                return (
-                  <button
-                    key={cell.key}
-                    type="button"
-                    className={'heat-cell lv' + level + (dayFilter === cell.key ? ' on' : '')}
-                    title={`${cell.key} · ${cell.value.toLocaleString()} tokens`}
-                    onClick={() => setDayFilter(dayFilter === cell.key ? null : cell.key)}
-                  />
-                )
-              })}
+        <div className="heat-wrap">
+          <div className="heat-month-row">
+            <span className="heat-axis-spacer" />
+            <div className="heat-months">
+              {heat.months.map((label, i) => <span key={i}>{label}</span>)}
             </div>
-          ))}
-          <div className="heat-legend"><span>少</span>{[0, 1, 2, 3, 4].map((lv) => <i key={lv} className={'heat-cell lv' + lv} />)}<span>多</span></div>
+          </div>
+          <div className="heat-main">
+            <div className="heat-days"><span>一</span><span /><span>三</span><span /><span>五</span><span /><span>日</span></div>
+            <div className="heat-grid">
+              {heat.weeks.map((col, wi) => (
+                <div className="heat-col" key={wi}>
+                  {col.map((cell) => {
+                    const level = cell.value <= 0 ? 0 : cell.value / heat.max < 0.25 ? 1 : cell.value / heat.max < 0.5 ? 2 : cell.value / heat.max < 0.75 ? 3 : 4
+                    const [, mm, dd] = cell.key.split('-')
+                    return (
+                      <button
+                        key={cell.key}
+                        type="button"
+                        className={'heat-cell lv' + level + (dayFilter === cell.key ? ' on' : '')}
+                        title={`${cell.key}（${Number(mm)}月${Number(dd)}日） · ${cell.value.toLocaleString()} tokens`}
+                        aria-label={`${cell.key} ${cell.value} tokens`}
+                        onClick={() => setDayFilter(dayFilter === cell.key ? null : cell.key)}
+                      />
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="heat-foot">
+            <span className="heat-note">每格 = 1 天，颜色越深 Token 越多；点击某天筛选会话</span>
+            <div className="heat-legend"><span>少</span>{[0, 1, 2, 3, 4].map((lv) => <i key={lv} className={'heat-cell lv' + lv} />)}<span>多</span></div>
+          </div>
         </div>
       </div>
 
@@ -388,25 +516,30 @@ export default function UsageInsights({ usage, theme, currentModelKey, onRefresh
       </div>
 
       <div className="insight-card">
-        <div className="insight-card-head"><span className="ich-ic"><TokensIcon /></span><span>按模型</span><span className="ich-sub">{modelRows.length} 个模型 · 点击切换统计</span></div>
+        <div className="insight-card-head"><span className="ich-ic"><TokensIcon /></span><span>按模型</span><span className="ich-sub">{modelRows.length} 个模型 · 点击加入/移出对比</span></div>
         <div className="usage-model-list">
-          {modelRows.map((row) => (
-            <button
-              type="button"
-              className={'usage-model-row' + (selectedModel === row.key ? ' on' : '')}
-              key={row.key}
-              onClick={() => { setSelectedModel(row.key); setDayFilter(null) }}
-            >
-              <div className="usage-model-name">
-                <VendorLogo name={logoOf(row.provider)} size={16} />
-                <span>{row.legacy ? <em className="legacy-badge">旧</em> : null}{row.model}</span>
-                {!row.legacy && <em className="provider-badge">{row.provider}</em>}
-              </div>
-              <div className="usage-model-meta">
-                {row.m.calls} 次 · 输入 {row.m.promptTokens.toLocaleString()} · 输出 {row.m.completionTokens.toLocaleString()} · 缓存 {row.rate != null ? row.rate + '%' : '—'} · 平均 {row.avg != null ? fmtSec(row.avg) : '—'}
-              </div>
-            </button>
-          ))}
+          {modelRows.map((row) => {
+            const on = scope === 'picked' && picked.includes(row.key)
+            return (
+              <button
+                type="button"
+                className={'usage-model-row' + (on ? ' on' : '')}
+                key={row.key}
+                onClick={() => { toggleModel(row.key); setDayFilter(null) }}
+              >
+                <div className="usage-model-name">
+                  <VendorLogo name={logoOf(row.provider)} size={16} />
+                  <span>{row.legacy ? <em className="legacy-badge">旧</em> : null}{row.model}</span>
+                  {!row.legacy && <em className="provider-badge">{row.provider}</em>}
+                  <em className="um-share">{row.share}%</em>
+                </div>
+                <div className="usage-model-meta">
+                  {row.m.calls} 次 · 输入 {row.m.promptTokens.toLocaleString()} · 输出 {row.m.completionTokens.toLocaleString()} · 缓存 {row.rate != null ? row.rate + '%' : '—'} · 平均 {row.avg != null ? fmtSec(row.avg) : '—'}
+                </div>
+                <div className="um-bar"><i style={{ width: Math.min(100, row.share) + '%' }} /></div>
+              </button>
+            )
+          })}
         </div>
       </div>
 
