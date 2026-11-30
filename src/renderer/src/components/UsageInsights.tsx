@@ -4,7 +4,7 @@ import { cssVar, CHART_PALETTE } from './settings-utils'
 import VendorLogo, { type VendorLogoName } from './VendorLogo'
 import {
   SessionsIcon, TokensIcon, ClockIcon, CacheIcon, CallsIcon, MemoryIcon,
-  HeatIcon, ChartIcon, SearchIcon, RefreshIcon, ModelIcon
+  HeatIcon, ChartIcon, SearchIcon, RefreshIcon, ModelIcon, ChevronIcon
 } from './UsageInsightsIcons'
 import * as echarts from 'echarts/core'
 import { BarChart, LineChart, PieChart } from 'echarts/charts'
@@ -14,9 +14,13 @@ import type { ECharts, EChartsCoreOption } from 'echarts/core'
 echarts.use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 
 type Range = 'today' | '7d' | '30d'
+type TrendRange = '7d' | '30d' | '180d'
 type SortKey = 'recent' | 'tokens' | 'context'
 /** 统计范围：全部模型 / 自选若干模型（多选对比） */
 type Scope = 'all' | 'picked'
+
+const TREND_LABEL: Record<TrendRange, string> = { '7d': '近 7 天', '30d': '近一个月', '180d': '近半年' }
+const TREND_DAYS: Record<TrendRange, number> = { '7d': 7, '30d': 30, '180d': 180 }
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 const dayKey = (ts: number): string => {
@@ -101,8 +105,15 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
   /** 默认全部模型；用户勾选模型后进入多选对比 */
   const [scope, setScope] = useState<Scope>('all')
   const [picked, setPicked] = useState<string[]>([])
-  /** 环图口径：模型占比（对比） / Token 构成 */
+  /** 上方模型列表收纳：仅自选对比时展开 */
+  const [chipsOpen, setChipsOpen] = useState(false)
+  /** 趋势图独立时间范围 */
+  const [trendRange, setTrendRange] = useState<TrendRange>('7d')
+  /** 环图口径：模型占比（对比） / Token 构成；默认用过的所有模型占比 */
   const [pieMode, setPieMode] = useState<'model' | 'compose'>('model')
+  /** 环图独立选择集：空=用过的所有模型；右上角互动键展开勾选 */
+  const [piePicked, setPiePicked] = useState<string[]>([])
+  const [pieExpand, setPieExpand] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -115,6 +126,11 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
     const n = range === 'today' ? 1 : range === '7d' ? 7 : 30
     return Array.from({ length: n }, (_, i) => shiftDay(today, -(n - 1 - i)))
   }, [range, today])
+  /** 趋势图独立日期序列（不受顶部 range 影响） */
+  const trendKeys = useMemo(
+    () => Array.from({ length: TREND_DAYS[trendRange] }, (_, i) => shiftDay(today, -(TREND_DAYS[trendRange] - 1 - i))),
+    [trendRange, today]
+  )
 
   /** 用过的模型列表（有记录的）+ 上次使用时间倒序 —— 供 chip 选取 */
   const modelOptions = useMemo(() => {
@@ -141,6 +157,10 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
       setScope(next.length ? 'picked' : 'all')
       return next
     })
+  }
+
+  const togglePieModel = (key: string): void => {
+    setPiePicked((prev) => prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key])
   }
 
   /** KPI：活跃会话 = 区间内更新且带 tokenUsage，命中所选模型的会话 */
@@ -184,6 +204,12 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
       .sort((a, b) => b[1] - a[1])
   }, [usage.daily, periodKeys])
 
+  /** 环图模型占比：默认全部用过的模型，可勾选自选对比（独立于全局 scope） */
+  const pieRows = useMemo(
+    () => piePicked.length ? modelTotals.filter(([k]) => piePicked.includes(k)) : modelTotals,
+    [modelTotals, piePicked]
+  )
+
   /** 对比图展示的模型：全量时取前 6 + 其他；自选时只展示所选 */
   const compareKeys = useMemo(() => {
     const rows = activeKeys ? modelTotals.filter(([k]) => activeKeys.includes(k)) : modelTotals
@@ -208,21 +234,30 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
     const tip = { triggerOn: 'mousemove' as const, renderMode: 'richText' as const, confine: true }
     const fmtAxis = (v: number): string => (v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : v >= 1000 ? (v / 1000).toFixed(0) + 'k' : String(v))
 
+    // 趋势分桶：半年按 7 天一桶，其余按天
+    const bucketSize = trendRange === '180d' ? 7 : 1
+    const buckets: Array<{ label: string; title: string; keys: string[] }> = []
+    for (let i = 0; i < trendKeys.length; i += bucketSize) {
+      const keys = trendKeys.slice(i, i + bucketSize)
+      buckets.push({ label: keys[0].slice(5), title: bucketSize > 1 ? `${keys[0]} ~ ${keys[keys.length - 1]}` : keys[0], keys })
+    }
+
     const bar = echarts.init(barRef.current)
-    const days = periodKeys.slice(-7)
-    /** 每天按模型的 Token 明细（堆叠柱） */
-    const perDay = days.map((dk) => {
-      const d = usage.daily?.[dk]
+    /** 每桶按模型的 Token 明细（堆叠柱） */
+    const perDay = buckets.map((b) => {
       const m: Record<string, number> = {}
-      for (const [key, e] of Object.entries(d?.byModel ?? {})) {
-        if (activeKeys && !activeKeys.includes(key)) continue
-        m[key] = (m[key] ?? 0) + e.promptTokens + e.completionTokens
+      for (const dk of b.keys) {
+        const d = usage.daily?.[dk]
+        for (const [key, e] of Object.entries(d?.byModel ?? {})) {
+          if (activeKeys && !activeKeys.includes(key)) continue
+          m[key] = (m[key] ?? 0) + e.promptTokens + e.completionTokens
+        }
       }
       return m
     })
     const dayTotals = perDay.map((m) => Object.values(m).reduce((a, b) => a + b, 0))
-    const latencies = days.map((dk) => {
-      const s = sumDays(usage.daily, [dk], activeKeys)
+    const latencies = buckets.map((b) => {
+      const s = sumDays(usage.daily, b.keys, activeKeys)
       return s.timedCalls > 0 ? Number((s.durationMs / s.timedCalls / 1000).toFixed(2)) : 0
     })
     const barSeries = compareKeys.map((key, idx) => ({
@@ -249,7 +284,7 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
       tooltip: { ...tip, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps: any) => {
         if (!ps?.length) return ''
         const i = ps[0].dataIndex
-        const lines: string[] = [days[i]]
+        const lines: string[] = [buckets[i].title]
         for (const p of ps) {
           if (p.seriesType === 'bar' && p.value > 0) lines.push(p.marker + ' ' + p.seriesName + ' ' + Number(p.value).toLocaleString() + ' tok')
         }
@@ -257,7 +292,7 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
         if (latencies[i] > 0) lines.push('平均响应 ' + latencies[i].toFixed(2) + 's')
         return lines.join(String.fromCharCode(10))
       } },
-      xAxis: { type: 'category', data: days.map((dd) => dd.slice(5)), axisLabel: axisStyle, axisLine: { lineStyle: { color: lineColor } } },
+      xAxis: { type: 'category', data: buckets.map((b) => b.label), axisLabel: axisStyle, axisLine: { lineStyle: { color: lineColor } } },
       yAxis: [
         { type: 'value', axisLabel: { ...axisStyle, formatter: fmtAxis }, splitLine: { lineStyle: { color: lineColor } } },
         { type: 'value', axisLabel: { ...axisStyle, formatter: (v: number) => v.toFixed(1) + 's' }, splitLine: { show: false } }
@@ -272,11 +307,8 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
     const pie = echarts.init(pieRef.current)
     let parts: Array<{ name: string; value: number }> = []
     if (pieMode === 'model') {
-      // 模型占比对比
-      parts = modelTotals
-        .filter(([k]) => !activeKeys || activeKeys.includes(k))
-        .slice(0, 8)
-        .map(([k, v]) => ({ name: shortModel(k), value: v }))
+      // 模型占比：默认全部用过的模型；piePicked 非空时只看所选
+      parts = pieRows.slice(0, 8).map(([k, v]) => ({ name: shortModel(k), value: v }))
     } else {
       const miss = sums.prompt - sums.hit
       parts = [
@@ -304,7 +336,7 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
       window.removeEventListener('resize', onResize)
       bar.dispose(); pie.dispose()
     }
-  }, [usage.daily, sums, periodKeys, activeKeys, compareKeys, modelTotals, pieMode, theme])
+  }, [usage.daily, sums, trendKeys, trendRange, activeKeys, compareKeys, pieRows, pieMode, theme])
 
   /** 最近 8 周热力图：列=周（旧→新），行=周一到周日，跟随所选模型 */
   const heat = useMemo(() => {
@@ -362,38 +394,49 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
         </div>
       </div>
 
-      {/* 模型范围：默认全部；用过的模型以 chip 列出，可多选对比 */}
+      {/* 模型范围：默认全部；用过的模型收纳，选中"自选对比"后出现展开键 */}
       <div className="insight-model-bar">
         <span className="imb-label"><ModelIcon size={15} /> 模型范围</span>
         <div className="imb-scope" role="group" aria-label="统计范围">
-          <button type="button" className={'insight-range-btn' + (scope === 'all' ? ' on' : '')} onClick={() => { setScope('all'); setPicked([]); setDayFilter(null) }}>全部模型</button>
-          <button type="button" className={'insight-range-btn' + (scope === 'picked' ? ' on' : '')} onClick={() => { if (!picked.length && modelOptions.length) setPicked([modelOptions[0].key]); setScope('picked'); setDayFilter(null) }}>自选对比</button>
+          <button type="button" className={'insight-range-btn' + (scope === 'all' ? ' on' : '')} onClick={() => { setScope('all'); setPicked([]); setChipsOpen(false); setDayFilter(null) }}>全部模型</button>
+          <button type="button" className={'insight-range-btn' + (scope === 'picked' ? ' on' : '')} onClick={() => { if (!picked.length && modelOptions.length) setPicked([modelOptions[0].key]); setScope('picked'); setChipsOpen(true); setDayFilter(null) }}>自选对比</button>
+          {scope === 'picked' && (
+            <button
+              type="button"
+              className={'imb-expand' + (chipsOpen ? ' on' : '')}
+              onClick={() => setChipsOpen((v) => !v)}
+              title={chipsOpen ? '收起模型列表' : '展开模型列表'}
+              aria-label={chipsOpen ? '收起模型列表' : '展开模型列表'}
+            >
+              <ChevronIcon size={14} className={chipsOpen ? 'open' : ''} />
+            </button>
+          )}
         </div>
         <span className="imb-hint">{scopeLabel}</span>
       </div>
-      <div className="imb-chips" role="group" aria-label="用过的模型">
-        <span className="imb-chips-tip">用过的模型（点击加入/移出对比）：</span>
-        {modelOptions.length === 0 && <span className="imb-none">暂无记录</span>}
-        {modelOptions.map((o) => {
-          const on = scope === 'picked' && picked.includes(o.key)
-          const { provider, model } = splitModelKey(o.key)
-          return (
-            <button
-              key={o.key}
-              type="button"
-              className={'imb-chip' + (on ? ' on' : '')}
-              title={`${provider ? provider + ' · ' : ''}${model}`}
-              onClick={() => { toggleModel(o.key); setDayFilter(null) }}
-            >
-              <VendorLogo name={logoOf(provider)} size={13} />
-              <span>{model}</span>
-            </button>
-          )
-        })}
-        {scope === 'picked' && picked.length > 0 && (
-          <button type="button" className="imb-chip clear" onClick={() => { setPicked([]); setScope('all') }}>清除对比</button>
-        )}
-      </div>
+      {scope === 'picked' && chipsOpen && (
+        <div className="imb-chips" role="group" aria-label="用过的模型">
+          <span className="imb-chips-tip">用过的模型（点击加入/移出对比）：</span>
+          {modelOptions.length === 0 && <span className="imb-none">暂无记录</span>}
+          {modelOptions.map((o) => {
+            const on = picked.includes(o.key)
+            const { provider, model } = splitModelKey(o.key)
+            return (
+              <button
+                key={o.key}
+                type="button"
+                className={'imb-chip' + (on ? ' on' : '')}
+                title={`${provider ? provider + ' · ' : ''}${model}`}
+                onClick={() => { toggleModel(o.key); setDayFilter(null) }}
+              >
+                <VendorLogo name={logoOf(provider)} size={13} />
+                <span>{model}</span>
+              </button>
+            )
+          })}
+          <button type="button" className="imb-chip clear" onClick={() => { setPicked([]); setScope('all'); setChipsOpen(false) }}>清除对比</button>
+        </div>
+      )}
 
       <div className="insight-kpis">
         <div className="insight-kpi"><span className="ik-ic"><SessionsIcon /></span><span className="ik-label">活跃会话</span><span className="ik-num">{activeSessions}</span></div>
@@ -406,17 +449,65 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
 
       <div className="insight-charts">
         <div className="insight-card">
-          <div className="insight-card-head"><span className="ich-ic"><ChartIcon /></span><span>用量趋势 · 近 7 天</span><span className="ich-sub">悬停查看明细</span></div>
-          <div ref={barRef} className="insight-chart-box" />
-          {legendNames.length > 1 && <div className="insight-chart-legend">柱色对应模型：{legendNames.join(' · ')}</div>}
-        </div>
-        <div className="insight-card">
-          <div className="insight-card-head"><span className="ich-ic"><TokensIcon /></span><span>{pieMode === 'model' ? '模型 Token 占比' : 'Token 构成'}</span>
-            <span className="ich-sub insight-pie-toggle">
-              <button type="button" className={'insight-range-btn' + (pieMode === 'model' ? ' on' : '')} onClick={() => setPieMode('model')}>按模型</button>
-              <button type="button" className={'insight-range-btn' + (pieMode === 'compose' ? ' on' : '')} onClick={() => setPieMode('compose')}>按构成</button>
+          <div className="insight-card-head">
+            <span className="ich-ic"><ChartIcon /></span>
+            <span>用量趋势 · {TREND_LABEL[trendRange]}</span>
+            <span className="ich-tools">
+              <span className="insight-range insight-range-sm" role="group" aria-label="趋势时间范围">
+                {([['7d', '7天'], ['30d', '一个月'], ['180d', '半年']] as Array<[TrendRange, string]>).map(([id, label]) => (
+                  <button key={id} type="button" className={'insight-range-btn' + (trendRange === id ? ' on' : '')} onClick={() => setTrendRange(id)}>{label}</button>
+                ))}
+              </span>
             </span>
           </div>
+          <div ref={barRef} className="insight-chart-box" />
+          {legendNames.length > 1 && <div className="insight-chart-legend">柱色对应模型：{legendNames.join(' · ')} ｜ 悬停查看明细</div>}
+        </div>
+        <div className="insight-card">
+          <div className="insight-card-head">
+            <span className="ich-ic"><TokensIcon /></span>
+            <span>{pieMode === 'model' ? '模型 Token 占比' : 'Token 构成'}</span>
+            <span className="ich-tools">
+              <button
+                type="button"
+                className={'ich-tool-btn' + (pieExpand ? ' on' : '')}
+                onClick={() => setPieExpand((v) => !v)}
+                title={pieExpand ? '收起模型选择' : '选择对比模型'}
+                aria-label={pieExpand ? '收起模型选择' : '选择对比模型'}
+              >
+                <ModelIcon size={12} />
+                <ChevronIcon size={12} className={pieExpand ? 'open' : ''} />
+              </button>
+              <span className="insight-pie-toggle" role="group" aria-label="占比口径">
+                <button type="button" className={'insight-range-btn' + (pieMode === 'model' ? ' on' : '')} onClick={() => setPieMode('model')}>按模型</button>
+                <button type="button" className={'insight-range-btn' + (pieMode === 'compose' ? ' on' : '')} onClick={() => setPieMode('compose')}>按构成</button>
+              </span>
+            </span>
+          </div>
+          {pieMode === 'model' && pieExpand && (
+            <div className="pie-pick-panel" role="group" aria-label="占比对比模型">
+              <span className="pie-pick-tip">{piePicked.length ? `已选 ${piePicked.length} 个模型对比` : '全部用过的模型（点击勾选对比）：'}</span>
+              {modelOptions.map((o) => {
+                const on = piePicked.includes(o.key)
+                const { provider, model } = splitModelKey(o.key)
+                return (
+                  <button
+                    key={o.key}
+                    type="button"
+                    className={'imb-chip' + (on ? ' on' : '')}
+                    title={`${provider ? provider + ' · ' : ''}${model}`}
+                    onClick={() => togglePieModel(o.key)}
+                  >
+                    <VendorLogo name={logoOf(provider)} size={13} />
+                    <span>{model}</span>
+                  </button>
+                )
+              })}
+              {piePicked.length > 0 && (
+                <button type="button" className="imb-chip clear" onClick={() => setPiePicked([])}>显示全部</button>
+              )}
+            </div>
+          )}
           <div ref={pieRef} className="insight-chart-box" />
         </div>
       </div>
@@ -426,33 +517,33 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
           {selectedDayLabel && <button type="button" className="insight-chip on" onClick={() => setDayFilter(null)}>{selectedDayLabel} ✕</button>}
         </div>
         <div className="heat-wrap">
-          <div className="heat-month-row">
-            <span className="heat-axis-spacer" />
+          <div className="heat-cal">
             <div className="heat-months">
+              <span className="heat-cal-corner" />
               {heat.months.map((label, i) => <span key={i}>{label}</span>)}
             </div>
-          </div>
-          <div className="heat-main">
-            <div className="heat-days"><span>一</span><span /><span>三</span><span /><span>五</span><span /><span>日</span></div>
-            <div className="heat-grid">
-              {heat.weeks.map((col, wi) => (
-                <div className="heat-col" key={wi}>
-                  {col.map((cell) => {
-                    const level = cell.value <= 0 ? 0 : cell.value / heat.max < 0.25 ? 1 : cell.value / heat.max < 0.5 ? 2 : cell.value / heat.max < 0.75 ? 3 : 4
-                    const [, mm, dd] = cell.key.split('-')
-                    return (
-                      <button
-                        key={cell.key}
-                        type="button"
-                        className={'heat-cell lv' + level + (dayFilter === cell.key ? ' on' : '')}
-                        title={`${cell.key}（${Number(mm)}月${Number(dd)}日） · ${cell.value.toLocaleString()} tokens`}
-                        aria-label={`${cell.key} ${cell.value} tokens`}
-                        onClick={() => setDayFilter(dayFilter === cell.key ? null : cell.key)}
-                      />
-                    )
-                  })}
-                </div>
-              ))}
+            <div className="heat-main">
+              <div className="heat-days"><span>一</span><span /><span>三</span><span /><span>五</span><span /><span>日</span></div>
+              <div className="heat-grid">
+                {heat.weeks.map((col, wi) => (
+                  <div className="heat-col" key={wi}>
+                    {col.map((cell) => {
+                      const level = cell.value <= 0 ? 0 : cell.value / heat.max < 0.25 ? 1 : cell.value / heat.max < 0.5 ? 2 : cell.value / heat.max < 0.75 ? 3 : 4
+                      const [, mm, dd] = cell.key.split('-')
+                      return (
+                        <button
+                          key={cell.key}
+                          type="button"
+                          className={'heat-cell lv' + level + (dayFilter === cell.key ? ' on' : '')}
+                          title={`${cell.key}（${Number(mm)}月${Number(dd)}日） · ${cell.value.toLocaleString()} tokens`}
+                          aria-label={`${cell.key} ${cell.value} tokens`}
+                          onClick={() => setDayFilter(dayFilter === cell.key ? null : cell.key)}
+                        />
+                      )
+                    })}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
           <div className="heat-foot">

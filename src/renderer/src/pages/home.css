@@ -4449,6 +4449,24 @@ button.profile-star:hover { color: var(--gold); transform: scale(1.12); }
   border: 1px solid var(--stroke);
 }
 .imb-scope .insight-range-btn { min-width: auto; padding: 4px 12px; }
+.imb-expand {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: 2px;
+  border: 0;
+  border-left: 1px solid var(--stroke);
+  border-radius: 0 7px 7px 0;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease;
+}
+.imb-expand:hover { color: var(--text-1); background: color-mix(in srgb, var(--sk-accent) 10%, transparent); }
+.imb-expand.on { color: var(--accent-ink, var(--sk-accent)); }
+.imb-expand svg { transform: rotate(-90deg); transition: transform 0.18s ease; }
+.imb-expand svg.open { transform: rotate(0deg); }
 .imb-hint {
   flex: 1 1 100%;
   color: var(--text-3);
@@ -4462,7 +4480,11 @@ button.profile-star:hover { color: var(--gold); transform: scale(1.12); }
   align-items: center;
   flex-wrap: wrap;
   gap: 7px;
-  margin-top: -4px;
+  margin-top: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  background: var(--bg-input, var(--card-solid));
 }
 .imb-chips-tip,
 .imb-none {
@@ -4505,6 +4527,20 @@ button.profile-star:hover { color: var(--gold); transform: scale(1.12); }
   font-size: var(--fs-xs);
   line-height: 1.5;
 }
+/* 卡片头右侧工具区：紧凑范围选择 / 模型选择互动键 */
+.ich-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex: none;
+}
+/* 标题保持完整不换行，工具区不被挤变形 */
+.insight-card-head > span:not(.ich-ic):not(.ich-tools) {
+  white-space: nowrap;
+  flex: none;
+}
+.insight-range-sm,
 .insight-pie-toggle {
   display: inline-flex;
   gap: 2px;
@@ -4512,12 +4548,50 @@ button.profile-star:hover { color: var(--gold); transform: scale(1.12); }
   border-radius: 8px;
   background: var(--bg-input);
   border: 1px solid var(--stroke);
+  flex: none;
 }
+.insight-range-sm .insight-range-btn,
 .insight-pie-toggle .insight-range-btn {
   min-width: auto;
   padding: 3px 8px;
   font-size: 11px;
+  white-space: nowrap;
 }
+.ich-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 6px;
+  border: 1px solid var(--stroke);
+  border-radius: 7px;
+  background: var(--bg-input);
+  color: var(--text-2);
+  cursor: pointer;
+  flex: none;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.ich-tool-btn:hover { color: var(--text-1); border-color: var(--sk-accent); }
+.ich-tool-btn.on { color: var(--accent-ink, var(--sk-accent)); border-color: color-mix(in srgb, var(--sk-accent) 55%, transparent); }
+.ich-tool-btn svg { transition: transform 0.18s ease; }
+.ich-tool-btn svg.open { transform: rotate(180deg); }
+/* 占比卡：展开的模型选择面板 */
+.pie-pick-panel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 9px;
+  background: var(--bg-input, var(--card-solid));
+}
+.pie-pick-tip {
+  flex: 1 1 100%;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.pie-pick-panel .imb-chip { padding: 3px 8px; }
 .um-share {
   margin-left: auto;
   flex: none;
@@ -4613,57 +4687,65 @@ button.profile-star:hover { color: var(--gold); transform: scale(1.12); }
   gap: 12px;
 }
 .insight-chart-box {
-  height: 210px;
+  height: 230px;
   width: 100%;
 }
 
-/* 热力图：月份行 + 星期列 + 格子 + 底部说明 */
+/* 热力图：单一 CSS grid 定义列宽，月份行 / 星期列 / 格子严格对齐 */
 .heat-wrap {
+  --heat-cell: 20px;
+  --heat-gap: 6px;
+  --heat-label: 24px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  padding: 4px 2px 2px;
 }
-.heat-month-row {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-}
-.heat-axis-spacer { width: 16px; flex: none; }
-.heat-months {
+.heat-cal {
   display: grid;
-  grid-template-columns: repeat(8, 13px);
-  gap: 5px;
+  grid-template-columns: var(--heat-label) repeat(8, var(--heat-cell));
+  gap: var(--heat-gap);
+  width: max-content;
+}
+.heat-months {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: var(--heat-label) repeat(8, var(--heat-cell));
+  gap: var(--heat-gap);
   color: var(--text-3);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.2;
+  min-height: 14px;
 }
 .heat-months span { white-space: nowrap; }
+.heat-cal-corner { grid-column: 1; }
 .heat-main {
-  display: flex;
-  gap: 6px;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: var(--heat-label) repeat(8, var(--heat-cell));
+  gap: var(--heat-gap);
 }
 .heat-days {
+  grid-column: 1;
   display: grid;
-  grid-template-rows: repeat(7, 13px);
-  gap: 4px;
-  width: 16px;
-  flex: none;
+  grid-template-rows: repeat(7, var(--heat-cell));
+  gap: var(--heat-gap);
   color: var(--text-3);
-  font-size: 10px;
-  line-height: 13px;
+  font-size: 11px;
+  line-height: var(--heat-cell);
   text-align: center;
 }
 .heat-grid {
-  display: flex;
-  align-items: flex-end;
-  gap: 5px;
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: repeat(8, var(--heat-cell));
+  gap: var(--heat-gap);
 }
 .heat-col {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-rows: repeat(7, var(--heat-cell));
+  gap: var(--heat-gap);
 }
 .heat-foot {
   display: flex;
@@ -4678,11 +4760,11 @@ button.profile-star:hover { color: var(--gold); transform: scale(1.12); }
   font-size: 10.5px;
 }
 .heat-cell {
-  width: 13px;
-  height: 13px;
+  width: var(--heat-cell);
+  height: var(--heat-cell);
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: 4px;
   background: var(--bg-input);
   cursor: pointer;
   transition: transform 0.14s ease, box-shadow 0.14s ease;
@@ -4697,12 +4779,16 @@ button.profile-star:hover { color: var(--gold); transform: scale(1.12); }
 .heat-legend {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   margin-left: auto;
   font-size: 11px;
   color: var(--text-3);
 }
-.heat-legend .heat-cell { cursor: default; }
+.heat-legend .heat-cell {
+  width: 14px;
+  height: 14px;
+  cursor: default;
+}
 .insight-chip {
   margin-left: auto;
   padding: 4px 9px;

@@ -104,3 +104,10 @@ export function RefreshIcon({ size = 16, ...rest }: P) {
     <path d="M19 11a7 7 0 1 1-2-5l3 3" />
   </svg>
 }
+
+/** 折叠箭头（展开/收起，通过 className 里的 open 控制旋转） */
+export function ChevronIcon({ size = 14, ...rest }: P) {
+  return <svg {...base(size)} {...rest}>
+    <path d="M6 9l6 6 6-6" />
+  </svg>
+}
