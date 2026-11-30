@@ -775,7 +775,7 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   const now = Date.now()
   const durationMs = now - (lastUsageAt > 0 ? lastUsageAt : roundStartAt)
   lastUsageAt = now
-  recordUsage(cfg.model, usage)
+  recordUsage(cfg.model, usage, 'chat', cfg.provider)
   emit({ type: 'usage', round: round ?? 0, model: cfg.model, usage: usage ?? {}, durationMs })
   },
   toolLabel: (id) => toolRegistry.getById(id)?.name,

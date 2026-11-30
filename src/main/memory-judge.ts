@@ -246,7 +246,7 @@ export async function judgeRecentTurns(turns: JudgeTurn[], conversationId: strin
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const resp = await chatCompletion(cfg, messages, 'chat', { maxToolRounds: 0 })
-      if (resp.usage) recordUsage(cfg.model, resp.usage, 'memory')
+      if (resp.usage) recordUsage(cfg.model, resp.usage, 'memory', cfg.memoryBaseURL && cfg.memoryModel ? 'custom' : cfg.provider)
       const obj = extractJsonObject(resp.content)
       if (!obj || typeof obj !== 'object') throw new Error('输出不是 JSON 对象')
       const rawCands = Array.isArray((obj as Record<string, unknown>).candidates)

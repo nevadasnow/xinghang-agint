@@ -91,8 +91,19 @@ function dayKey(ts: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
-/** 记录一次成功的模型调用用量（usage 缺失时静默忽略） */
-export function recordUsage(model: string, usage?: TokenUsageRaw | null, category: 'chat' | 'memory' = 'chat'): void {
+/**
+ * 记录一次成功的模型调用用量（usage 缺失时静默忽略）。
+ *
+ * provider 为可选的第 4 参数（兼容旧调用）：传入后 byModel 的 key 用
+ * `provider/model` 复合格式，避免不同服务商的同名模型串账，也让费用
+ * 估算能按 (provider, model) 精确查价。未传时退化为纯模型名（旧行为）。
+ */
+export function recordUsage(
+  model: string,
+  usage?: TokenUsageRaw | null,
+  category: 'chat' | 'memory' = 'chat',
+  provider?: string
+): void {
   if (!usage) return
   const prompt = Math.max(0, Number(usage.prompt_tokens) || 0)
   const completion = Math.max(0, Number(usage.completion_tokens) || 0)
@@ -123,7 +134,10 @@ export function recordUsage(model: string, usage?: TokenUsageRaw | null, categor
     stats.memoryTotalTokens = (stats.memoryTotalTokens ?? 0) + total
   }
 
-  const key = (model ?? '').trim() || '未知模型'
+  const modelName = (model ?? '').trim() || '未知模型'
+  // 复合键：provider/model（多模型/同名模型不串账）；provider 缺失时保留旧格式
+  const providerName = (provider ?? '').trim()
+  const key = providerName ? `${providerName}/${modelName}` : modelName
 
   const addEntry = (entry: ModelUsageEntry): void => {
     entry.calls += 1

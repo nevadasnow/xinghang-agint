@@ -104,7 +104,7 @@ async function resolveOne(log: ConflictLogEntry): Promise<void> {
   for (let attempt = 0; attempt < 2 && !verdict; attempt++) {
     try {
       const resp = await chatCompletion(cfg, messages, 'chat', { maxToolRounds: 0 })
-      if (resp.usage) recordUsage(cfg.model, resp.usage, 'memory')
+      if (resp.usage) recordUsage(cfg.model, resp.usage, 'memory', cfg.memoryBaseURL && cfg.memoryModel ? 'custom' : cfg.provider)
       verdict = parseVerdict(resp.content)
       if (!verdict && attempt === 0) {
         messages.push({

@@ -1,12 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ConfigInfo, ImportantDate, LlmConfig, ModelProfile, Reminder, UsageStats, DailyUsage } from '../../../shared/types'
-// ECharts 按需引入：只打包用量页用到的 line/bar/pie + 基础组件（体积从全量 ~1.2MB 降到几百 KB）
-import * as echarts from 'echarts/core'
-import { BarChart, LineChart, PieChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
-import { CanvasRenderer } from 'echarts/renderers'
-import type { ECharts, EChartsCoreOption } from 'echarts/core'
-echarts.use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
+
 import { VENDOR_PRESETS } from '../../../main/vendors'
 import ToolSettingsModal from './ToolSettingsModal'
 import SettingsNavIcon from './SettingsNavIcon'
@@ -15,6 +9,7 @@ import {
   AlertIcon, StarIcon, SlidersIcon, ChevronIcon, TrashIcon, DocIcon
 } from './ModelSettingsIcons'
 import VendorLogo, { type VendorLogoName } from './VendorLogo'
+import UsageInsights from './UsageInsights'
 import BackupSettingsTab from './BackupSettingsTab'
 import AvatarCropModal from './AvatarCropModal'
 import AssetPickerModal from './AssetPickerModal'
@@ -51,10 +46,8 @@ interface Props {
 }
 
 import {
-  uid, emptyDaily, dayKeys, weekLabelOf, weekRangeOf, weekKeyOf, monthKeyOf,
-  mergeEntry, aggregatePeriods, cumulativeSeries, trendSeries, modelShare,
-  cssVar, CHART_PALETTE, sameCredential, THEME_OPTIONS,
-  type SettingsTab
+  uid, emptyDaily, dayKeys, weekKeyOf, monthKeyOf, mergeEntry,
+  sameCredential, THEME_OPTIONS, type SettingsTab
 } from './settings-utils'
 
 export default function SettingsModal({ open, current, onClose, onSaved }: Props) {
@@ -79,15 +72,6 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
     setUsage(await window.shorekeeper.getUsage())
   }
 
-  // ---------- 用量可视化 ----------
-  const [periodMode, setPeriodMode] = useState<'daily' | 'weekly' | 'monthly' | 'total'>('daily')
-  const [trendDays, setTrendDays] = useState<30 | 7 | 90>(30)
-  const periodElRef = useRef<HTMLDivElement | null>(null)
-  const trendElRef = useRef<HTMLDivElement | null>(null)
-  const shareElRef = useRef<HTMLDivElement | null>(null)
-  const periodChartRef = useRef<ECharts | null>(null)
-  const trendChartRef = useRef<ECharts | null>(null)
-  const shareChartRef = useRef<ECharts | null>(null)
   async function clearUsage(): Promise<void> {
     setUsage(await window.shorekeeper.resetUsage())
     setMsg('已清空本机 Token 用量统计')
@@ -375,136 +359,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   const [bgVeilColor, setBgVeilColor] = useState('#000000')
   const [bgFit, setBgFit] = useState<'cover' | 'contain' | 'stretch'>('cover')
   const [bgPicker, setBgPicker] = useState(false)
-  useEffect(() => {
-    if (!open || tab !== 'usage' || !usage || usage.totalCalls === 0) return
-    const textColor = cssVar('--text-1', '#334155')
-    const subColor = cssVar('--text-3', '#94a3b8')
-    const lineColor = cssVar('--line-hi', '#e2e8f0')
-    const axisStyle = { color: subColor, fontSize: 10.5 }
-    const tip = { triggerOn: 'click' as const, renderMode: 'richText' as const, confine: true }
-    const baseGrid = { left: 46, right: 18, top: 34, bottom: 30, containLabel: true }
 
-    const rebuild = (): void => {
-      // ---- 1) 周期统计（每日/每周/每月柱状，累计折线） ----
-      if (periodElRef.current) {
-        periodChartRef.current?.dispose()
-        const chart = echarts.init(periodElRef.current)
-        periodChartRef.current = chart
-        if (periodMode === 'total') {
-          const cum = cumulativeSeries(usage.daily)
-          chart.setOption({
-            grid: baseGrid,
-            tooltip: { ...tip, trigger: 'axis', formatter: function (ps: any) {
-              if (!ps || !ps.length) return ''
-              return ps[0].axisValue + String.fromCharCode(10) + '累计 ' + ps[0].value.toLocaleString() + ' tokens'
-            } },
-            xAxis: { type: 'category', data: cum.map((c) => c.label), axisLabel: axisStyle, axisLine: { lineStyle: { color: lineColor } } },
-            yAxis: { type: 'value', axisLabel: { ...axisStyle, formatter: (v: number) => (v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : v >= 1000 ? (v / 1000).toFixed(0) + 'k' : String(v)) }, splitLine: { lineStyle: { color: lineColor } } },
-            series: [{ type: 'line', name: '累计', data: cum.map((c) => c.total), smooth: true, symbolSize: 5, lineStyle: { width: 2 }, itemStyle: { color: cssVar('--accent', '#5b8def') }, areaStyle: { opacity: 0.12 } }]
-          } as EChartsCoreOption)
-        } else {
-          const items = aggregatePeriods(usage.daily, periodMode)
-          chart.setOption({
-            grid: baseGrid,
-            tooltip: { ...tip, trigger: 'axis', formatter: function (ps: any) {
-              if (!ps || !ps.length) return ''
-              const i = items[ps[0].dataIndex]
-              if (!i) return ''
-              const u = i.usage
-              const hit = u.cacheHitTokens + u.cacheMissTokens
-              const labelHead = periodMode === 'weekly' ? weekRangeOf(i.key) + String.fromCharCode(10) + i.label : i.label
-              return labelHead + String.fromCharCode(10) +
-                '调用 ' + u.calls + ' 次' + String.fromCharCode(10) +
-                '输入 ' + u.promptTokens.toLocaleString() + ' · 输出 ' + u.completionTokens.toLocaleString() + String.fromCharCode(10) +
-                '总计 ' + u.totalTokens.toLocaleString() + ' tokens' + (hit > 0 ? String.fromCharCode(10) + '缓存命中 ' + Math.round((u.cacheHitTokens / hit) * 100) + '%' : '')
-            } },
-            xAxis: { type: 'category', data: items.map((i) => i.label), axisLabel: { ...axisStyle, interval: Math.max(0, Math.floor(items.length / 12)) }, axisLine: { lineStyle: { color: lineColor } } },
-            yAxis: { type: 'value', axisLabel: { ...axisStyle, formatter: (v: number) => (v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : v >= 1000 ? (v / 1000).toFixed(0) + 'k' : String(v)) }, splitLine: { lineStyle: { color: lineColor } } },
-            series: [{ type: 'bar', name: 'tokens', data: items.map((i) => i.usage.totalTokens), barMaxWidth: 26, itemStyle: { color: cssVar('--accent', '#5b8def'), borderRadius: [4, 4, 0, 0] } }]
-          } as EChartsCoreOption)
-        }
-      }
-
-      // ---- 2) 趋势（近 7/30/90 天，每模型一条线） ----
-      if (trendElRef.current) {
-        trendChartRef.current?.dispose()
-        const chart = echarts.init(trendElRef.current)
-        trendChartRef.current = chart
-        const tr = trendSeries(usage.daily, trendDays)
-        const seriesData = tr.models.map((m, idx) => ({
-          name: m,
-          type: 'line' as const,
-          data: tr.series[m],
-          smooth: true,
-          symbolSize: 3,
-          lineStyle: { width: 1.8 },
-          itemStyle: { color: CHART_PALETTE[idx % CHART_PALETTE.length] }
-        }))
-        chart.setOption({
-          grid: baseGrid,
-          legend: { top: 0, left: 0, textStyle: { color: textColor, fontSize: 10.5 }, itemWidth: 14, itemHeight: 8, type: 'scroll' },
-          tooltip: { ...tip, trigger: 'axis', formatter: function (ps: any) {
-            if (!ps || !ps.length) return ''
-            let out = ps[0].axisValue
-            for (const item of ps) out += String.fromCharCode(10) + item.marker + item.seriesName + '：' + item.value.toLocaleString() + ' tokens'
-            return out
-          } },
-          xAxis: { type: 'category', data: tr.dates.map((d) => d.slice(5)), axisLabel: { ...axisStyle, interval: Math.max(0, Math.floor(tr.dates.length / 10)) }, axisLine: { lineStyle: { color: lineColor } } },
-          yAxis: { type: 'value', axisLabel: { ...axisStyle, formatter: (v: number) => (v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : v >= 1000 ? (v / 1000).toFixed(0) + 'k' : String(v)) }, splitLine: { lineStyle: { color: lineColor } } },
-          series: seriesData
-        } as EChartsCoreOption)
-      }
-
-      // ---- 3) 模型占比环形图 ----
-      if (shareElRef.current) {
-        shareChartRef.current?.dispose()
-        const chart = echarts.init(shareElRef.current)
-        shareChartRef.current = chart
-        const share = modelShare(usage.daily)
-        const total = share.reduce((a, b) => a + b.value, 0)
-        chart.setOption({
-          tooltip: {
-            ...tip,
-            trigger: 'item',
-            formatter: function (p: any) {
-              if (!p) return ''
-              return p.name + String.fromCharCode(10) + p.value.toLocaleString() + ' tokens（' + p.percent + '%）'
-            }
-          },
-          legend: { bottom: 0, left: 'center', textStyle: { color: textColor, fontSize: 10.5 }, itemWidth: 12, itemHeight: 8, type: 'scroll' },
-          color: CHART_PALETTE,
-          series: [{
-            name: '模型占比',
-            type: 'pie',
-            radius: ['38%', '66%'],
-            center: ['50%', '44%'],
-            avoidLabelOverlap: true,
-            itemStyle: { borderRadius: 5, borderColor: cssVar('--card', '#ffffff'), borderWidth: 2 },
-            label: { show: false },
-            emphasis: { label: { show: true, color: textColor, fontSize: 12, formatter: '{b}\n{d}%' } },
-            data: share.map((m) => ({ name: m.name + (total > 0 ? ' · ' + ((m.value / total) * 100).toFixed(1) + '%' : ''), value: m.value }))
-          }]
-        } as EChartsCoreOption)
-      }
-    }
-
-    rebuild()
-    const onResize = (): void => {
-      periodChartRef.current?.resize()
-      trendChartRef.current?.resize()
-      shareChartRef.current?.resize()
-    }
-    window.addEventListener('resize', onResize)
-    return () => {
-      window.removeEventListener('resize', onResize)
-      periodChartRef.current?.dispose()
-      trendChartRef.current?.dispose()
-      shareChartRef.current?.dispose()
-      periodChartRef.current = null
-      trendChartRef.current = null
-      shareChartRef.current = null
-    }
-  }, [open, tab, usage, periodMode, trendDays, theme])
   const [chatAgentSize, setChatAgentSizeNum] = useState(28)
   const [chatUserSize, setChatUserSizeNum] = useState(38)
   const [chatFontSize, setChatFontSizeNum] = useState(13.5)
@@ -1723,203 +1578,8 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
             )}
 
             {tab === 'usage' && (
-              <>
-                <div className="settings-section-title">用量统计</div>
-                <p className="appearance-hint">查看本机的模型 Token 用量、请求次数与缓存效率。数据仅保存在本地。</p>
-
-                {!usage ? (
-                  <div className="usage-empty">加载中……</div>
-                ) : usage.totalCalls === 0 ? (
-                  <div className="usage-empty">
-                    <div className="usage-empty-ic">▤</div>
-                    <p>还没有用量数据</p>
-                    <p className="usage-empty-sub">和守岸人聊几句后，这里会显示每次模型调用的 Token 用量与缓存命中情况。</p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="usage-cards">
-                      <div className="usage-card">
-                        <div className="usage-card-label">请求次数</div>
-                        <div className="usage-card-num">{usage.totalCalls.toLocaleString()}</div>
-                      </div>
-                      <div className="usage-card">
-                        <div className="usage-card-label">累计输入 Tokens</div>
-                        <div className="usage-card-num">{usage.promptTokens.toLocaleString()}</div>
-                      </div>
-                      <div className="usage-card">
-                        <div className="usage-card-label">累计输出 Tokens</div>
-                        <div className="usage-card-num">{usage.completionTokens.toLocaleString()}</div>
-                      </div>
-                      <div className="usage-card">
-                        <div className="usage-card-label">累计总量</div>
-                        <div className="usage-card-num">{usage.totalTokens.toLocaleString()}</div>
-                      </div>
-                    </div>
-
-                    {(usage.memoryTotalTokens ?? 0) > 0 && (
-                      <div className="usage-block">
-                        <div className="usage-block-title">记忆自动积累（提取 / 仲裁 / 压缩）</div>
-                        <div className="usage-cards">
-                          <div className="usage-card">
-                            <div className="usage-card-label">记忆请求</div>
-                            <div className="usage-card-num">{(usage.memoryCalls ?? 0).toLocaleString()}</div>
-                          </div>
-                          <div className="usage-card">
-                            <div className="usage-card-label">输入 Tokens</div>
-                            <div className="usage-card-num">{(usage.memoryPromptTokens ?? 0).toLocaleString()}</div>
-                          </div>
-                          <div className="usage-card">
-                            <div className="usage-card-label">输出 Tokens</div>
-                            <div className="usage-card-num">{(usage.memoryCompletionTokens ?? 0).toLocaleString()}</div>
-                          </div>
-                          <div className="usage-card">
-                            <div className="usage-card-label">记忆总量</div>
-                            <div className="usage-card-num">{(usage.memoryTotalTokens ?? 0).toLocaleString()}</div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="usage-block">
-                      <div className="usage-block-title">今日（本地日期）</div>
-                      {(() => {
-                        const d = new Date()
-                        const p2 = (n: number) => String(n).padStart(2, '0')
-                        const tk = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate())
-                        const td = usage.daily?.[tk]
-                        return (
-                          <div className="usage-cards">
-                            <div className="usage-card">
-                              <div className="usage-card-label">今日请求</div>
-                              <div className="usage-card-num">{td ? td.calls.toLocaleString() : 0}</div>
-                            </div>
-                            <div className="usage-card">
-                              <div className="usage-card-label">今日输入 Tokens</div>
-                              <div className="usage-card-num">{td ? td.promptTokens.toLocaleString() : 0}</div>
-                            </div>
-                            <div className="usage-card">
-                              <div className="usage-card-label">今日输出 Tokens</div>
-                              <div className="usage-card-num">{td ? td.completionTokens.toLocaleString() : 0}</div>
-                            </div>
-                            <div className="usage-card">
-                              <div className="usage-card-label">今日总量</div>
-                              <div className="usage-card-num">{td ? td.totalTokens.toLocaleString() : 0}</div>
-                            </div>
-                          </div>
-                        )
-                      })()}
-                    </div>
-
-                    <div className="usage-charts">
-                      <div className="usage-chart-card">
-                        <div className="usage-chart-head">
-                          <span className="usage-chart-title">Token 统计</span>
-                          <div className="usage-seg">
-                            {(['daily', 'weekly', 'monthly', 'total'] as const).map((m) => (
-                              <button
-                                key={m}
-                                type="button"
-                                className={'usage-seg-btn' + (periodMode === m ? ' on' : '')}
-                                onClick={() => setPeriodMode(m)}
-                              >
-                                {m === 'daily' ? '每日' : m === 'weekly' ? '每周' : m === 'monthly' ? '每月' : '累计'}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        <div ref={periodElRef} className="usage-chart-box" />
-                      </div>
-
-                      <div className="usage-chart-card">
-                        <div className="usage-chart-head">
-                          <span className="usage-chart-title">用量趋势（按模型）</span>
-                          <div className="usage-seg">
-                            {([7, 30, 90] as const).map((d) => (
-                              <button
-                                key={d}
-                                type="button"
-                                className={'usage-seg-btn' + (trendDays === d ? ' on' : '')}
-                                onClick={() => setTrendDays(d)}
-                              >
-                                近{d}天
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        <div ref={trendElRef} className="usage-chart-box" />
-                      </div>
-
-                      <div className="usage-chart-card">
-                        <div className="usage-chart-head">
-                          <span className="usage-chart-title">模型 Token 占比</span>
-                        </div>
-                        <div ref={shareElRef} className="usage-chart-box usage-chart-box-pie" />
-                      </div>
-                    </div>
-
-                    <div className="usage-block">
-                      <div className="usage-block-title">缓存效率</div>
-                      {usage.cacheHitTokens + usage.cacheMissTokens > 0 ? (
-                        <>
-                          <div className="usage-cache">
-                            <div className="usage-cache-num">
-                              {Math.round((usage.cacheHitTokens / (usage.cacheHitTokens + usage.cacheMissTokens)) * 100)}%
-                            </div>
-                            <div className="usage-cache-bar">
-                              <div
-                                className="usage-cache-fill"
-                                style={{
-                                  width: `${(usage.cacheHitTokens / (usage.cacheHitTokens + usage.cacheMissTokens)) * 100}%`
-                                }}
-                              />
-                            </div>
-                          </div>
-                          <div className="usage-cache-detail">
-                            命中 {usage.cacheHitTokens.toLocaleString()} · 未命中 {usage.cacheMissTokens.toLocaleString()} tokens
-                          </div>
-                        </>
-                      ) : (
-                        <p className="usage-empty-sub">当前接口未返回缓存命中数据（部分服务商不提供 prompt cache 统计）。</p>
-                      )}
-                    </div>
-
-                    <div className="usage-block">
-                      <div className="usage-block-title">按模型</div>
-                      <div className="usage-model-list">
-                        {Object.entries(usage.byModel)
-                          .sort((a, b) => b[1].lastAt - a[1].lastAt)
-                          .map(([model, m]) => {
-                            const rate =
-                              m.cacheHitTokens + m.cacheMissTokens > 0
-                                ? `${Math.round((m.cacheHitTokens / (m.cacheHitTokens + m.cacheMissTokens)) * 100)}%`
-                                : '—'
-                            const last = new Date(m.lastAt)
-                            const p2 = (n: number) => String(n).padStart(2, '0')
-                            return (
-                              <div className="usage-model-row" key={model}>
-                                <div className="usage-model-name">{model}</div>
-                                <div className="usage-model-meta">
-                                  {m.calls} 次请求 · 输入 {m.promptTokens.toLocaleString()} · 输出{' '}
-                                  {m.completionTokens.toLocaleString()} · 缓存 {rate} · 最近{' '}
-                                  {`${p2(last.getMonth() + 1)}-${p2(last.getDate())} ${p2(last.getHours())}:${p2(last.getMinutes())}`}
-                                </div>
-                              </div>
-                            )
-                          })}
-                      </div>
-                    </div>
-
-                    <div className="usage-actions">
-                      <button className="btn-ghost btn-sm" onClick={refreshUsage}>
-                        刷新
-                      </button>
-                      <button className="btn-ghost btn-sm usage-clear" onClick={clearUsage}>
-                        清空统计
-                      </button>
-                    </div>
-                  </>
-                )}
-              </>
+              usage ? <UsageInsights usage={usage} theme={theme} onRefresh={refreshUsage} onClear={clearUsage} />
+                : <div className="usage-empty">加载中……</div>
             )}
             {tab === 'profile' && (
               <>
