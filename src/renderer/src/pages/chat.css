@@ -226,16 +226,30 @@
   display: grid;
   place-items: center;
   color: var(--sk-600);
-  font-size: var(--fs-sm);
   border: 1px solid color-mix(in srgb, var(--sk-600) 38%, transparent);
   background: transparent;
-  transition: all 0.18s ease;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
 }
 
 .rail-fold:hover {
   color: var(--accent-ink);
   border-color: color-mix(in srgb, var(--sk-accent) 55%, transparent);
   background: color-mix(in srgb, var(--sk-accent) 12%, transparent);
+}
+
+/* 统一 chevron：SVG 以几何中心对齐，不再依赖字体字形基线 */
+.fold-chevron {
+  display: block;
+  transition: transform 0.2s ease;
+}
+
+.rail-fold:focus-visible,
+.side-fold-btn:focus-visible,
+.side-fold-gear:focus-visible {
+  outline: 2px solid var(--sk-accent);
+  outline-offset: 2px;
 }
 
 /* 折叠分组 */
@@ -261,12 +275,8 @@
 }
 
 .fold-head .cv {
-  font-size: var(--fs-min);
-  transition: transform 0.2s ease;
-}
-
-.fold.open .fold-head .cv {
-  transform: rotate(90deg);
+  display: inline-flex;
+  color: var(--text-3);
 }
 
 .fold-body {
@@ -294,9 +304,13 @@
 
 .rail-item .ic {
   width: 18px;
-  text-align: center;
-  font-size: var(--fs-base);
+  height: 18px;
+  display: grid;
+  place-items: center;
   flex: none;
+}
+.rail-item .ic svg {
+  display: block;
 }
 
 .rail-item .l {
@@ -310,20 +324,25 @@
   font-size: var(--fs-min);
   padding: 1px 7px;
   border-radius: var(--r-pill);
-  background: rgba(91, 155, 213, 0.16);
-  color: var(--sk-600, #2F6CA8);
+  background: color-mix(in srgb, var(--sk-accent) 16%, transparent);
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .rail-item:hover {
   color: var(--text-1);
-  background: rgba(74, 156, 255, 0.09);
+  background: color-mix(in srgb, var(--sk-accent) 9%, transparent);
 }
 
 .rail-item.on {
-  color: var(--sk-700, #1B3A5C);
+  color: var(--accent-ink);
   font-weight: 600;
-  background: linear-gradient(120deg, rgba(74, 156, 255, 0.16), rgba(138, 184, 232, 0.14));
-  box-shadow: inset 0 0 0 1px rgba(91, 155, 213, 0.28);
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--sk-accent) 16%, transparent),
+    color-mix(in srgb, var(--sk-accent) 9%, transparent)
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sk-accent) 28%, transparent);
 }
 
 /* 选中态：左侧 3px 光条 */
@@ -408,9 +427,29 @@
   color: transparent;
 }
 
+/* 会话计数胶囊：数字强调色 + 单位弱化，与折叠键成一组，主题跟随 */
 .side-count {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--sk-accent) 24%, transparent);
+  background: color-mix(in srgb, var(--sk-accent) 10%, transparent);
   font-size: var(--fs-min);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.side-count-n {
+  color: var(--accent-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.side-count-u {
   color: var(--text-3);
 }
 
@@ -2295,10 +2334,27 @@
     display: none;
   }
 
-  .rail-head {
-    flex-direction: column;
-    gap: 8px;
-    padding: 0 0 10px;
+  /* 窄窗口下左侧栏收成 74px 图标栏：头部保持 logo 与折叠键横向并排，
+     使 rail-fold 与会话区 side-fold-btn 维持同一条水平中心线（两键都展开时不错位）。
+     仅针对「非 tight / 非 wide」的系统自动降级态；手动收起(.tight)沿用纵向排列。 */
+  .rail:not(.tight):not(.wide) .rail-head {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 4px;
+    /* rail 顶 padding 14 + 本补 2 + 键半高 15 = 31，与会话区 side-fold 中心（16 + 15 = 31）一致 */
+    padding: 2px 0 10px;
+  }
+
+  .rail:not(.tight):not(.wide) .rail-logo {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    flex: none;
+  }
+
+  .rail:not(.tight):not(.wide) .rail-fold {
+    width: 30px;
+    height: 30px;
   }
 
   .rail-item {
@@ -3269,9 +3325,14 @@
 }
 
 .rp-ic {
+  display: inline-flex;
+  align-items: center;
   font-size: var(--fs-sm);
   line-height: 1;
   letter-spacing: -0.5px;
+}
+.rp-ic svg {
+  display: block;
 }
 
 .rp-tab-label {
@@ -3292,6 +3353,9 @@
   font-size: var(--fs-sm);
   color: var(--text-2);
   line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .rp-tab-btn:hover {
@@ -5264,8 +5328,8 @@ html[data-theme='dark'] .bubble mark {
 }
 
 .ws-crumb:hover {
-  background: rgba(74, 156, 255, 0.12);
-  color: var(--sk-600);
+  background: color-mix(in srgb, var(--sk-accent) 12%, transparent);
+  color: var(--accent-ink);
 }
 
 .ws-crumb.is-cur {
@@ -5315,26 +5379,41 @@ html[data-theme='dark'] .bubble mark {
 }
 
 .ws-row:hover {
-  background: rgba(74, 156, 255, 0.09);
+  background: color-mix(in srgb, var(--sk-accent) 9%, transparent);
   color: var(--text-1);
 }
 
 .ws-row.is-active {
-  background: rgba(74, 156, 255, 0.14);
-  color: var(--sk-600);
+  background: color-mix(in srgb, var(--sk-accent) 14%, transparent);
+  color: var(--accent-ink);
 }
 
 .ws-ic {
   flex: none;
-  width: 14px;
-  text-align: center;
-  font-size: var(--fs-min);
+  width: 12px;
+  height: 16px;
+  display: grid;
+  place-items: center;
   color: var(--text-3);
-  transition: transform 0.15s ease;
 }
-
-.ws-ic.open {
-  transform: rotate(90deg);
+.ws-ic svg,
+.ws-type-ic svg {
+  display: block;
+}
+.ws-type-ic {
+  flex: none;
+  width: 14px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  color: var(--sk-500);
+}
+/* 文件图标占位与目录的「chevron + 文件夹」等宽，保证文件名起点一致 */
+.ws-file-ic {
+  width: 32px;
+  padding-left: 18px;
+  justify-items: start;
+  color: var(--text-3);
 }
 
 .ws-row.is-dir .ws-name {
@@ -5802,10 +5881,23 @@ html[data-theme='dark'] .tts-err {
 
 .rail.wide .fold-head { display: flex; }
 
+/* 手动展开态（用户「收纳再打开」后 Rail.tsx 加 .wide）：
+   头部因品牌两行文字而变高，折叠键若垂直居中会被推低 13px。
+   改为顶部对齐：rail padTop16 + 键半高15 = 31，与会话区 side-fold（16+15=31）一致。 */
 .rail.wide .rail-head {
   flex-direction: row;
   gap: 9px;
-  padding: 0 6px 12px;
+  padding: 0 6px 10px;
+  min-height: 30px;
+}
+
+.rail.wide .rail-fold {
+  align-self: flex-start;
+}
+
+/* logo 同样贴顶，与折叠键齐平（避免键在上、logo 在下的新增错位） */
+.rail.wide .rail-logo {
+  align-self: flex-start;
 }
 
 .rail.wide .rail-item { justify-content: flex-start; }
@@ -5853,18 +5945,18 @@ html[data-theme='dark'] .tts-err {
 
 /* ===== 侧栏会话区域整体收纳（Chat）：视觉与侧栏收纳键（rail-fold）统一，主题色跟随 ===== */
 .side-fold-btn {
-  margin-left: auto;
+  flex: none;
   width: 30px;
   height: 30px;
   border-radius: 9px;
   border: 1px solid color-mix(in srgb, var(--sk-600) 38%, transparent);
   background: transparent;
   color: var(--sk-600);
-  font-size: var(--fs-min);
+  padding: 0;
   cursor: pointer;
   display: grid;
   place-items: center;
-  transition: all 0.18s ease;
+  transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
 }
 .side-fold-btn:hover {
   color: var(--accent-ink);
@@ -5872,11 +5964,16 @@ html[data-theme='dark'] .tts-err {
   background: color-mix(in srgb, var(--sk-accent) 12%, transparent);
 }
 
-/* 展开态：会话区收纳键与左侧栏收纳键（rail-fold 中心 y=69 = titlebar36 + rail-pad16 + logo半高17）平行。
-   side-head 顶部 +2px（btn 中心 67→69）、底部 +2px，使收纳键与下方内容（新建对话卡等）一起下移 */
+/* 展开态对齐：side-head 固定为 30px 行高，align-items:center 让折叠键与计数胶囊共用同一条几何中心线。
+   计数胶囊 margin-left:auto 靠右，折叠键紧随其后，避免两个 auto 边距把两者拆散。
+   两处折叠键中心 y 一致：titlebar36 + 栏内 padding16 + 行半高15 = 67。 */
+.side-head {
+  min-height: 30px;
+}
+
 .sidebar:not(.folded) .side-head {
-  padding-top: 2px;
-  padding-bottom: 4px;
+  padding-top: 0;
+  padding-bottom: 2px;
 }
 
 .side-fold-open {

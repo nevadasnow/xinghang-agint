@@ -29,6 +29,7 @@ import Markdown from '../components/Markdown'
 import RightPanel from '../components/RightPanel'
 import { requestBrowserOpen } from '../utils/browserBridge'
 import { IcSliders, IcFolder, IcShield } from '../components/chat-icons'
+import { FoldChevron } from '../components/FoldChevron'
 import { fmtTime2, fmtTok, stripTimePrefix } from '../utils/chat-utils'
 import { WELCOME, Chevron } from '../components/chat-parts'
 export default Chat
@@ -1086,9 +1087,9 @@ function Chat({
       /* @__PURE__ */ jsxRuntimeExports.jsxs("aside", { className: "sidebar" + (sessFold ? " folded" : ""), children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "side-head", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "side-title", children: viewRole.name }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "side-count", children: [
-            sessions.length,
-            " 个会话"
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "side-count", title: `共 ${sessions.length} 个会话`, children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("b", { className: "side-count-n", children: sessions.length }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "side-count-u", children: "个会话" })
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsx(
             "button",
@@ -1097,8 +1098,9 @@ function Chat({
               className: "side-fold-btn",
               onClick: () => setSessFold((v2) => !v2),
               title: sessFold ? "展开会话区域" : "收纳会话区域",
+              "aria-label": sessFold ? "展开会话区域" : "收纳会话区域",
               "aria-expanded": !sessFold,
-              children: sessFold ? "▸" : "▾"
+              children: /* @__PURE__ */ jsxRuntimeExports.jsx(FoldChevron, { collapsed: sessFold })
             }
           )
         ] }),

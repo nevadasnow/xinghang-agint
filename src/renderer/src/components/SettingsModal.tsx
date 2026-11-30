@@ -9,6 +9,7 @@ import type { ECharts, EChartsCoreOption } from 'echarts/core'
 echarts.use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 import { VENDOR_PRESETS } from '../../../main/vendors'
 import ToolSettingsModal from './ToolSettingsModal'
+import SettingsNavIcon from './SettingsNavIcon'
 import BackupSettingsTab from './BackupSettingsTab'
 import AvatarCropModal from './AvatarCropModal'
 import AssetPickerModal from './AssetPickerModal'
@@ -792,43 +793,43 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
               className={'settings-nav-item' + (tab === 'general' ? ' on' : '')}
               onClick={() => setTab('general')}
             >
-              <span className="sn-ic" aria-hidden="true">☰</span>常规设置
+              <span className="sn-ic"><SettingsNavIcon name="general" /></span>常规设置
             </button>
             <button
               className={'settings-nav-item' + (tab === 'model' ? ' on' : '')}
               onClick={() => setTab('model')}
             >
-              <span className="sn-ic" aria-hidden="true">⚙</span>模型设置
+              <span className="sn-ic"><SettingsNavIcon name="model" /></span>模型设置
             </button>
             <button
               className={'settings-nav-item' + (tab === 'agent' ? ' on' : '')}
               onClick={() => setTab('agent')}
             >
-              <span className="sn-ic" aria-hidden="true">✦</span>Agent 能力
+              <span className="sn-ic"><SettingsNavIcon name="agent" /></span>Agent 能力
             </button>
             <button
               className={'settings-nav-item' + (tab === 'appearance' ? ' on' : '')}
               onClick={() => setTab('appearance')}
             >
-              <span className="sn-ic" aria-hidden="true">◐</span>外观
+              <span className="sn-ic"><SettingsNavIcon name="appearance" /></span>外观
             </button>
             <button
               className={'settings-nav-item' + (tab === 'usage' ? ' on' : '')}
               onClick={() => setTab('usage')}
             >
-              <span className="sn-ic" aria-hidden="true">▤</span>用量统计
+              <span className="sn-ic"><SettingsNavIcon name="usage" /></span>用量统计
             </button>
             <button
               className={'settings-nav-item' + (tab === 'voice' ? ' on' : '')}
               onClick={() => setTab('voice')}
             >
-              <span className="sn-ic" aria-hidden="true">♪</span>语音合成
+              <span className="sn-ic"><SettingsNavIcon name="voice" /></span>语音合成
             </button>
             <button
               className={'settings-nav-item' + (tab === 'profile' ? ' on' : '')}
               onClick={() => setTab('profile')}
             >
-              <span className="sn-ic" aria-hidden="true">◉</span>用户信息
+              <span className="sn-ic"><SettingsNavIcon name="profile" /></span>用户信息
             </button>
           </nav>
 
@@ -1198,18 +1199,28 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
             {tab === 'agent' && (
               <>
                 <div className="settings-section-title">Agent 能力</div>
-                {/* Agent 能力 · 工具开关（复刻 Shorekeeper ToolToggleSettingsPanel） */}
-                <div className="tools-entry">
-                  <div className="tools-entry-info">
-                    <span className="tools-entry-title">工具开关</span>
-                    <span className="tools-entry-desc">
-                      按模式（工作 / 学习 / 聊天）管理守岸人可调用的工具，代码类工具已并入工作模式。
+                {/* Agent 能力 · 工具开关：能力总览卡 + 模式说明 */}
+                <div className="cap-hero">
+                  <div className="cap-hero-top">
+                    <span className="cap-hero-ic" aria-hidden="true">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9L12 2z" />
+                        <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z" />
+                      </svg>
                     </span>
+                    <div className="cap-hero-copy">
+                      <span className="cap-hero-title">工具开关</span>
+                      <span className="cap-hero-sub">决定守岸人在每种模式下能调用哪些工具</span>
+                    </div>
+                    <button className="cap-hero-btn" onClick={() => setToolOpen(true)}>
+                      管理<span aria-hidden="true">›</span>
+                    </button>
                   </div>
-                  <button className="btn-ghost btn-sm" onClick={() => setToolOpen(true)}>
-                    打开工具开关
-                  </button>
+                  <div className="cap-hero-desc">
+                    按工作 / 学习 / 聊天分别配置；「代码」类工具已并入工作模式。改动即时生效并保存。
+                  </div>
                 </div>
+
               </>
             )}
 
@@ -1491,34 +1502,75 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                   <code>3天后</code>、<code>下周一</code>、<code>30分钟后</code>。
                 </p>
 
-                <div className="rem-add">
-                  <input
-                    className="field-input"
-                    value={remText}
-                    maxLength={120}
-                    placeholder="提醒内容，例如：起来活动一下"
-                    onChange={(e) => setRemText(e.target.value)}
-                  />
-                  <input
-                    className="field-input rem-time"
-                    value={remTime}
-                    maxLength={20}
-                    placeholder="今晚8点"
-                    onChange={(e) => setRemTime(e.target.value)}
-                  />
-                  <select
-                    className="field-input rem-repeat"
-                    value={remRepeat}
-                    onChange={(e) => setRemRepeat(e.target.value === 'daily' ? 'daily' : 'once')}
-                  >
-                    <option value="once">一次</option>
-                    <option value="daily">每天</option>
-                  </select>
-                  <button type="button" className="btn-primary btn-sm" onClick={() => void addReminder()}>
-                    添加
-                  </button>
+                <div className="rem-compose">
+                  <div className="rem-compose-head">
+                    <span className="rem-compose-ic" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                        <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+                      </svg>
+                    </span>
+                    <span className="rem-compose-label">新建提醒</span>
+                    <span className="rem-compose-tip">写点内容，定个时间</span>
+                  </div>
+
+                  <div className="rem-field rem-field-text">
+                    <svg className="rem-field-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="4" y="3.5" width="16" height="17" rx="2" />
+                      <path d="M8 9h8M8 13h8M8 17h5" />
+                    </svg>
+                    <input
+                      className="field-input rem-text-input"
+                      value={remText}
+                      maxLength={120}
+                      placeholder="提醒内容，例如：起来活动一下"
+                      aria-label="提醒内容"
+                      onChange={(e) => setRemText(e.target.value)}
+                    />
+                    <span className="rem-count">{remText.length}/120</span>
+                  </div>
+
+                  <div className="rem-compose-row">
+                    <div className="rem-field rem-field-time">
+                      <svg className="rem-field-ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 7v5l3.5 2" />
+                      </svg>
+                      <input
+                        className="field-input rem-time"
+                        value={remTime}
+                        maxLength={20}
+                        placeholder="今晚8点"
+                        aria-label="提醒时间"
+                        onChange={(e) => setRemTime(e.target.value)}
+                      />
+                    </div>
+                    <div className="rem-field rem-field-repeat">
+                      <svg className="rem-field-ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M17 2l4 4-4 4" />
+                        <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                        <path d="M7 22l-4-4 4-4" />
+                        <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                      </svg>
+                      <select
+                        className="field-input rem-repeat"
+                        value={remRepeat}
+                        aria-label="重复方式"
+                        onChange={(e) => setRemRepeat(e.target.value === 'daily' ? 'daily' : 'once')}
+                      >
+                        <option value="once">一次</option>
+                        <option value="daily">每天</option>
+                      </select>
+                    </div>
+                    <button type="button" className="rem-add-btn" onClick={() => void addReminder()}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                        <path d="M12 5v14M5 12h14" />
+                      </svg>
+                      添加提醒
+                    </button>
+                  </div>
                 </div>
-                {remMsg && <p className="tts-state">{remMsg}</p>}
+                {remMsg && <p className="rem-msg"><span aria-hidden="true">✦</span>{remMsg}</p>}
 
                 {reminders.length === 0 ? (
                   <p className="prof-empty">还没有提醒</p>

@@ -383,10 +383,6 @@ function TitleBar({
           ]
         }
       ),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "pill-tab tb-pick", type: "button", title: "工作区", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tb-ic tb-ic-folder", children: "▮" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "workspace" })
-      ] })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tb-right", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "tb-clock", children: [

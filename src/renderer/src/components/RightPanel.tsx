@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import BrowserPane from './BrowserPane'
 import TerminalPane from './TerminalPane'
 import WorkspaceFilesPane from './WorkspaceFilesPane'
@@ -175,10 +175,44 @@ export default function RightPanel({ overlay, onClose, initialTab = 'files', lef
     }
   }
 
-  const TABS: Array<{ key: RightPanelTab; ic: string; label: string; title: string }> = [
-    { key: 'files', ic: '▢', label: '工作区文件', title: '工作区文件（未接入）' },
-    { key: 'terminal', ic: '▸_', label: '终端', title: '终端：本机真实执行命令' },
-    { key: 'browser', ic: '⊕', label: '浏览器', title: '内置浏览器：真·webview 内嵌' }
+  const tabIcon = (name: 'files' | 'terminal' | 'browser') => {
+    const common = {
+      width: 16,
+      height: 16,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      strokeWidth: 1.7,
+      strokeLinecap: 'round' as const,
+      strokeLinejoin: 'round' as const,
+      'aria-hidden': true
+    }
+    if (name === 'files')
+      return (
+        <svg {...common}>
+          <path d="M3 7a2 2 0 0 1 2-2h4.2l2 2.2H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        </svg>
+      )
+    if (name === 'terminal')
+      return (
+        <svg {...common}>
+          <path d="m5 7.5 4.5 4.5L5 16.5" />
+          <path d="M12 16.5h7" />
+        </svg>
+      )
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18" />
+        <path d="M12 3c2.4 2.5 3.5 5.5 3.5 9S14.4 18.5 12 21c-2.4-2.5-3.5-5.5-3.5-9S9.6 5.5 12 3z" />
+      </svg>
+    )
+  }
+
+  const TABS: Array<{ key: RightPanelTab; ic: ReactNode; label: string; title: string }> = [
+    { key: 'files', ic: tabIcon('files'), label: '工作区文件', title: '工作区文件' },
+    { key: 'terminal', ic: tabIcon('terminal'), label: '终端', title: '终端：本机真实执行命令' },
+    { key: 'browser', ic: tabIcon('browser'), label: '浏览器', title: '内置浏览器：真·webview 内嵌' }
   ]
 
   // ---------- 折叠态：44px 竖条，只留图标 ----------
@@ -192,7 +226,10 @@ export default function RightPanel({ overlay, onClose, initialTab = 'files', lef
           aria-label="展开面板"
           onClick={() => setCollapsed(false)}
         >
-          ⊞
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M9 4v16" />
+          </svg>
         </button>
         <div className="rp-collapsed-tabs">
           {TABS.map((t) => (
@@ -273,13 +310,18 @@ export default function RightPanel({ overlay, onClose, initialTab = 'files', lef
             className="rp-tab-btn"
             title="折叠面板（Ctrl+B）"
             aria-label="折叠面板"
-            onClick={() => setCollapsed(true)}
-          >
-            ⊟
-          </button>
-          <button type="button" className="rp-tab-btn" title="关闭面板" aria-label="关闭面板" onClick={onClose}>
-            ✕
-          </button>
+          onClick={() => setCollapsed(true)}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M9 4v16" />
+          </svg>
+        </button>
+        <button type="button" className="rp-tab-btn" title="关闭面板" aria-label="关闭面板" onClick={onClose}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
         </div>
 
         <div className="rp-body">

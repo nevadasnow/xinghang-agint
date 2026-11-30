@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import FileIcon, { type FileIconKind } from './FileIcon'
+import { FoldChevron } from './FoldChevron'
 
 /**
  * E1 工作区文件（右侧面板 tab）
@@ -27,16 +29,16 @@ function fmtSize(n: number): string {
   return `${(n / 1024 / 1024).toFixed(1)} MB`
 }
 
-/** 按扩展名给一个字符图标（不引图标库） */
-function iconOf(e: Entry): string {
-  if (e.isDir) return '▸'
+/** 按扩展名映射文件类型图标 */
+function fileKindOf(e: Entry): FileIconKind {
+  if (e.isDir) return 'dir'
   const ext = e.name.toLowerCase().match(/\.[^.]+$/)?.[0] ?? ''
-  if (['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'].includes(ext)) return '⟨⟩'
-  if (['.json', '.yaml', '.yml', '.toml', '.ini', '.cfg'].includes(ext)) return '{}'
-  if (['.md', '.markdown', '.txt', '.log'].includes(ext)) return '¶'
-  if (['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.ico'].includes(ext)) return '▣'
-  if (['.css', '.scss', '.less', '.html', '.htm'].includes(ext)) return '◈'
-  return '·'
+  if (['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'].includes(ext)) return 'code'
+  if (['.json', '.yaml', '.yml', '.toml', '.ini', '.cfg'].includes(ext)) return 'config'
+  if (['.md', '.markdown', '.txt', '.log'].includes(ext)) return 'doc'
+  if (['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.ico'].includes(ext)) return 'image'
+  if (['.css', '.scss', '.less', '.html', '.htm'].includes(ext)) return 'style'
+  return 'file'
 }
 
 export default function WorkspaceFilesPane() {
@@ -120,9 +122,20 @@ export default function WorkspaceFilesPane() {
             title={e.rel}
             onClick={() => (e.isDir ? void toggleDir(e) : void openFile(e))}
           >
-            <span className={'ws-ic' + (kids ? ' open' : '')} aria-hidden="true">
-              {iconOf(e)}
-            </span>
+            {e.isDir ? (
+              <>
+                <span className="ws-ic" aria-hidden="true">
+                  <FoldChevron collapsed={!kids} size={12} />
+                </span>
+                <span className="ws-type-ic" aria-hidden="true">
+                  <FileIcon kind="dir" width={14} height={14} />
+                </span>
+              </>
+            ) : (
+              <span className="ws-ic ws-file-ic" aria-hidden="true">
+                <FileIcon kind={fileKindOf(e)} width={14} height={14} />
+              </span>
+            )}
             <span className="ws-name">{e.name}</span>
             {!e.isDir && <span className="ws-size">{fmtSize(e.size)}</span>}
           </button>
@@ -151,7 +164,10 @@ export default function WorkspaceFilesPane() {
             void load(cwd)
           }}
         >
-          ⟳
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+            <path d="M20 4v7h-7" />
+          </svg>
         </button>
       </div>
 
@@ -211,10 +227,16 @@ export default function WorkspaceFilesPane() {
               title="在资源管理器中显示"
               onClick={() => void window.shorekeeper.workspaceReveal(preview.rel)}
             >
-              ⧉
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M13.5 4H19a2 2 0 0 1 2 2v5.5" />
+                <path d="M21 4l-8 8" />
+                <path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4" />
+              </svg>
             </button>
             <button type="button" className="rp-icon-btn" title="关闭预览" onClick={() => setPreview(null)}>
-              ✕
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
             </button>
           </div>
           {preview.notice ? (

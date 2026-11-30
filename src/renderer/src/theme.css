@@ -359,10 +359,6 @@ button {
   opacity: 0.9;
 }
 
-.tb-ic-folder {
-  color: #E0A33E;
-}
-
 .tb-api {
   font-size: var(--fs-min);
   padding: 1px 6px;

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import ButterflyMark from './ButterflySymbol'
 import RailMusic from './RailMusic'
+import RailNavIcon from './RailNavIcon'
+import { FoldChevron } from './FoldChevron'
 import { getUserProfile } from '../utils/uiPrefs'
 import { getAgentRole } from '../utils/agentRoles'
 
@@ -199,30 +201,24 @@ export default function Rail({
   }
 
   const nav: NavItem[] = [
-    { key: 'home', ic: '◈', label: '首页', onClick: onHome },
+    { key: 'home', ic: <RailNavIcon name="home" />, label: '首页', onClick: onHome },
     {
       key: 'chat',
-      ic: (
-        <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
-      ),
+      ic: <RailNavIcon name="chat" />,
       label: '对话',
       onClick: onChat ?? onHome,
       badge: chatCount
     },
     {
       key: 'tasks',
-      ic: (
-        <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 11 12 14 22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>
-      ),
+      ic: <RailNavIcon name="tasks" />,
       label: '任务',
       onClick: onTasks ?? onHome,
       badge: taskCount
     },
     {
       key: 'agent',
-      ic: (
-        <svg width="1.15em" height="1.15em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
-      ),
+      ic: <RailNavIcon name="agent" />,
       label: 'Agent',
       onClick: onAgent ?? onHome
     }
@@ -231,25 +227,19 @@ export default function Rail({
   const workspace: NavItem[] = [
     {
       key: 'docs',
-      ic: (
-        <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></svg>
-      ),
+      ic: <RailNavIcon name="docs" />,
       label: '文档',
       onClick: onToggleDocs ?? onHome
     },
     {
       key: 'skills',
-      ic: (
-        <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2l1.9 5.8L20 9.5l-4.5 3.8L17 20l-5-3-5 3 1.5-6.7L4 9.5l6.1-1.7L12 2z" /></svg>
-      ),
+      ic: <RailNavIcon name="skills" />,
       label: '技能',
       onClick: onSkills ?? onHome
     },
     {
       key: 'memory',
-      ic: (
-        <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" /><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" /></svg>
-      ),
+      ic: <RailNavIcon name="memory" />,
       label: '记忆库',
       onClick: onToggleMemory ?? onHome
     }
@@ -280,13 +270,13 @@ export default function Rail({
           title={tight ? '展开侧栏' : '收缩侧栏'}
           aria-label={tight ? '展开侧栏' : '收缩侧栏'}
         >
-          {tight ? '▸' : '▾'}
+          <FoldChevron collapsed={tight} />
         </button>
       </div>
 
       <div className={'fold' + (navOpen ? ' open' : '')}>
         <button type="button" className="fold-head" onClick={() => setNavOpen((v) => !v)}>
-          <span className="cv">▸</span>
+          <span className="cv"><FoldChevron collapsed={!navOpen} size={12} /></span>
           导航
         </button>
         <div className="fold-body">{nav.map(renderItem)}</div>
@@ -294,7 +284,7 @@ export default function Rail({
 
       <div className={'fold' + (wsOpen ? ' open' : '')}>
         <button type="button" className="fold-head" onClick={() => setWsOpen((v) => !v)}>
-          <span className="cv">▸</span>
+          <span className="cv"><FoldChevron collapsed={!wsOpen} size={12} /></span>
           工作区
         </button>
         <div className="fold-body">{workspace.map(renderItem)}</div>
