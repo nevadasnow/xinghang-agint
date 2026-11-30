@@ -15,6 +15,11 @@ import AvatarCropModal from './AvatarCropModal'
 import AssetPickerModal from './AssetPickerModal'
 import VoiceSettingsTab, { type VoiceSettingsTabHandle } from './VoiceSettingsTab'
 import {
+  PowerIcon, NoPromptIcon, ShieldAlertIcon, AutoStartIcon, BrainIcon,
+  GaugeIcon, ChipIcon, TrashIcon as GenTrashIcon, LinkIcon, CubeIcon,
+  KeyIcon, CheckIcon as GenCheckIcon, TrayIcon, ExitIcon, HelpIcon
+} from './GeneralSettingsIcons'
+import {
   DEFAULT_USER_NAME,
   getChatAgentSize,
   getChatFontSize,
@@ -722,157 +727,237 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
           <div className="settings-body">
             {tab === 'general' && (
               <>
-                <div className="settings-section-title">关闭按钮行为</div>
-                <p className="appearance-hint">
-                  点击窗口右上角 ✕ 时，应用按下面的选择执行。
-                </p>
-                <div className="cb-list">
-                  {(
-                    [
-                      { id: 'ask', label: '每次询问', desc: '弹出选择：最小化到托盘 / 直接退出 / 取消' },
-                      { id: 'tray', label: '最小化到托盘', desc: '隐藏到系统托盘，后台继续运行（需托盘可用）' },
-                      { id: 'quit', label: '直接退出', desc: '直接退出应用' }
-                    ] as const
-                  ).map((o) => (
-                    <label
-                      key={o.id}
-                      className={'cb-item' + (closeBehavior === o.id ? ' on' : '')}
-                      onClick={() => void saveCloseBehavior(o.id)}
+                {/* 关闭按钮行为 */}
+                <div className="gen-card">
+                  <div className="gen-card-head">
+                    <span className="gen-card-ic"><PowerIcon /></span>
+                    <div className="gen-card-heading">
+                      <span className="gen-card-title">关闭按钮行为</span>
+                      <span className="gen-card-sub">点击窗口右上角关闭键时，按下面的选择执行</span>
+                    </div>
+                  </div>
+                  <div className="gen-card-body">
+                    <div className="gen-choice-list">
+                      {(
+                        [
+                          { id: 'ask' as const, label: '每次询问', desc: '弹出选择：最小化到托盘 / 直接退出 / 取消', Icon: HelpIcon },
+                          { id: 'tray' as const, label: '最小化到托盘', desc: '隐藏到系统托盘，后台继续运行（需托盘可用）', Icon: TrayIcon },
+                          { id: 'quit' as const, label: '直接退出', desc: '直接退出应用', Icon: ExitIcon }
+                        ]
+                      ).map((o) => {
+                        const ChoiceIcon = o.Icon
+                        return (
+                          <button
+                            type="button"
+                            key={o.id}
+                            className={'gen-choice' + (closeBehavior === o.id ? ' on' : '')}
+                            aria-pressed={closeBehavior === o.id}
+                            onClick={() => void saveCloseBehavior(o.id)}
+                          >
+                            <span className="gen-choice-ic"><ChoiceIcon /></span>
+                            <span className="gen-choice-text">
+                              <span className="gen-choice-label">{o.label}</span>
+                              <span className="gen-choice-desc">{o.desc}</span>
+                            </span>
+                            <span className="gen-choice-check"><GenCheckIcon /></span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      className="gen-switch-row"
+                      role="switch"
+                      aria-checked={skipCloseConfirm}
+                      onClick={() => void saveSkipConfirm(!skipCloseConfirm)}
                     >
-                      <span className="cb-dot" aria-hidden="true" />
-                      <span className="cb-text">
-                        <span className="cb-label">{o.label}</span>
-                        <span className="cb-desc">{o.desc}</span>
+                      <span className="gen-switch-ic"><NoPromptIcon /></span>
+                      <span className="gen-switch-text">
+                        <span className="gen-switch-label">不再显示关闭确认</span>
+                        <span className="gen-switch-desc">勾选后点关闭直接按上面的选择执行，不再弹窗</span>
                       </span>
-                    </label>
-                  ))}
+                      <span className={'switch' + (skipCloseConfirm ? ' on' : '')}>
+                        <span className="switch-knob" aria-hidden="true" />
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="gen-switch-row"
+                      role="switch"
+                      aria-checked={confirmDangerous}
+                      onClick={() => void saveConfirmDangerous(!confirmDangerous)}
+                    >
+                      <span className="gen-switch-ic"><ShieldAlertIcon /></span>
+                      <span className="gen-switch-text">
+                        <span className="gen-switch-label">高危操作执行前需确认</span>
+                        <span className="gen-switch-desc">agent 要执行命令、模拟输入、启动应用等危险动作时，先在聊天输入框上方征求你的允许；本机权限为「完全权限」时直接执行不再询问</span>
+                      </span>
+                      <span className={'switch' + (confirmDangerous ? ' on' : '')}>
+                        <span className="switch-knob" aria-hidden="true" />
+                      </span>
+                    </button>
+                  </div>
                 </div>
 
-                <label
-                  className="sw-row"
-                  onClick={() => void saveSkipConfirm(!skipCloseConfirm)}
-                >
-                  <span className="sw-text">
-                    <span className="sw-label">不再显示关闭确认</span>
-                    <span className="sw-desc">勾选后点关闭直接按上面的选择执行，不再弹窗</span>
-                  </span>
-                  <span className={'switch' + (skipCloseConfirm ? ' on' : '')}>
-                    <span className="switch-knob" aria-hidden="true" />
-                  </span>
-                </label>
-
-                <label
-                  className="sw-row"
-                  onClick={() => void saveConfirmDangerous(!confirmDangerous)}
-                >
-                  <span className="sw-text">
-                    <span className="sw-label">高危操作执行前需确认</span>
-                    <span className="sw-desc">agent 要执行命令、模拟输入、启动应用等危险动作时，先在聊天输入框上方征求你的允许；本机权限为「完全权限」时直接执行不再询问</span>
-                  </span>
-                  <span className={'switch' + (confirmDangerous ? ' on' : '')}>
-                    <span className="switch-knob" aria-hidden="true" />
-                  </span>
-                </label>
-
-                <div className="settings-section-title gen-spacer">启动</div>
-                <label
-                  className="sw-row"
-                  onClick={() => void toggleAutoLaunch(!autoLaunch)}
-                >
-                  <span className="sw-text">
-                    <span className="sw-label">开机自启</span>
-                    <span className="sw-desc">登录 Windows 后自动启动守岸人</span>
-                  </span>
-                  <span className={'switch' + (autoLaunch ? ' on' : '')}>
-                    <span className="switch-knob" aria-hidden="true" />
-                  </span>
-                </label>
-
-                <div className="settings-section-title gen-spacer">记忆自动积累</div>
-                <p className="appearance-hint">
-                  对话中自动沉淀「关于你的事」：画像（称呼/职业/兴趣）、近况（目标/偏好/项目）与记忆片段。记忆全局共享，所有角色通用；手动记忆不受开关影响。
-                </p>
-                <label
-                  className="sw-row"
-                  onClick={() => void saveMemoryAuto(!memoryAuto)}
-                >
-                  <span className="sw-text">
-                    <span className="sw-label">记忆自动积累</span>
-                    <span className="sw-desc">开启后每 {memoryInterval} 轮对话自动提取一次并写入本地 memory.json</span>
-                  </span>
-                  <span className={'switch' + (memoryAuto ? ' on' : '')}>
-                    <span className="switch-knob" aria-hidden="true" />
-                  </span>
-                </label>
-
-                <div className="settings-section-title gen-spacer">提取频率</div>
-                <div className="cb-list">
-                  {(
-                    [
-                      { id: 6 as const, label: '每 6 轮', desc: '更及时（推荐，token 消耗约 4%）' },
-                      { id: 12 as const, label: '每 12 轮', desc: '更省 token' },
-                      { id: 24 as const, label: '每 24 轮', desc: '最省 token' }
-                    ]
-                  ).map((o) => (
-                    <label
-                      key={o.id}
-                      className={'cb-item' + (memoryInterval === o.id ? ' on' : '')}
-                      onClick={() => void saveMemoryInterval(o.id)}
+                {/* 启动 */}
+                <div className="gen-card">
+                  <div className="gen-card-head">
+                    <span className="gen-card-ic"><AutoStartIcon /></span>
+                    <div className="gen-card-heading">
+                      <span className="gen-card-title">启动</span>
+                      <span className="gen-card-sub">控制应用随系统启动的行为</span>
+                    </div>
+                  </div>
+                  <div className="gen-card-body">
+                    <button
+                      type="button"
+                      className="gen-switch-row"
+                      role="switch"
+                      aria-checked={autoLaunch}
+                      onClick={() => void toggleAutoLaunch(!autoLaunch)}
                     >
-                      <span className="cb-dot" aria-hidden="true" />
-                      <span className="cb-text">
-                        <span className="cb-label">{o.label}</span>
-                        <span className="cb-desc">{o.desc}</span>
+                      <span className="gen-switch-ic"><AutoStartIcon /></span>
+                      <span className="gen-switch-text">
+                        <span className="gen-switch-label">开机自启</span>
+                        <span className="gen-switch-desc">登录 Windows 后自动启动守岸人</span>
                       </span>
-                    </label>
-                  ))}
+                      <span className={'switch' + (autoLaunch ? ' on' : '')}>
+                        <span className="switch-knob" aria-hidden="true" />
+                      </span>
+                    </button>
+                  </div>
                 </div>
 
-                <div className="settings-section-title gen-spacer">记忆模型</div>
-                <p className="appearance-hint">
-                  默认跟随聊天模型。填写下面三项即使用独立模型做提取/仲裁/压缩；全部留空则跟随聊天模型。API Key 不会回显。
-                </p>
-                <label className="field">
-                  <span className="field-label">接口地址（留空 = 跟随聊天模型）</span>
-                  <input
-                    className="field-input"
-                    value={memoryBaseURL}
-                    placeholder="https://api.deepseek.com/v1"
-                    onChange={(e) => setMemoryBaseURL(e.target.value)}
-                    onBlur={() => void saveMemoryBaseURL(memoryBaseURL)}
-                  />
-                </label>
-                <label className="field">
-                  <span className="field-label">模型名（留空 = 跟随聊天模型）</span>
-                  <input
-                    className="field-input"
-                    value={memoryModel}
-                    placeholder="deepseek-chat"
-                    onChange={(e) => setMemoryModel(e.target.value)}
-                    onBlur={() => void saveMemoryModel(memoryModel)}
-                  />
-                </label>
-                <label className="field">
-                  <span className="field-label">API Key{memoryKeySet ? '（已配置）' : ''}</span>
-                  <input
-                    className="field-input"
-                    value={memoryApiKeyDraft}
-                    type="password"
-                    placeholder={memoryKeySet ? '已配置 · 输入新 Key 可更换' : 'sk-...'}
-                    onChange={(e) => setMemoryApiKeyDraft(e.target.value)}
-                    onBlur={() => void saveMemoryApiKey()}
-                  />
-                </label>
+                {/* 记忆自动积累 */}
+                <div className="gen-card">
+                  <div className="gen-card-head">
+                    <span className="gen-card-ic"><BrainIcon /></span>
+                    <div className="gen-card-heading">
+                      <span className="gen-card-title">记忆自动积累</span>
+                      <span className="gen-card-sub">对话中自动沉淀画像、近况与记忆片段，全局共享</span>
+                    </div>
+                  </div>
+                  <div className="gen-card-body">
+                    <button
+                      type="button"
+                      className="gen-switch-row"
+                      role="switch"
+                      aria-checked={memoryAuto}
+                      onClick={() => void saveMemoryAuto(!memoryAuto)}
+                    >
+                      <span className="gen-switch-ic"><BrainIcon /></span>
+                      <span className="gen-switch-text">
+                        <span className="gen-switch-label">开启自动积累</span>
+                        <span className="gen-switch-desc">开启后每 {memoryInterval} 轮对话自动提取一次并写入本地 memory.json；手动记忆不受影响</span>
+                      </span>
+                      <span className={'switch' + (memoryAuto ? ' on' : '')}>
+                        <span className="switch-knob" aria-hidden="true" />
+                      </span>
+                    </button>
+                  </div>
+                </div>
 
-                <div className="settings-section-title gen-spacer">自动记忆数据</div>
-                <button
-                  type="button"
-                  className="memory-clear-btn"
-                  onClick={() => void clearAutoMemory()}
-                >
-                  清空自动记忆
-                </button>
-                {memoryMsg && <p className="settings-feedback">{memoryMsg}</p>}
+                {/* 提取频率 */}
+                <div className="gen-card">
+                  <div className="gen-card-head">
+                    <span className="gen-card-ic"><GaugeIcon /></span>
+                    <div className="gen-card-heading">
+                      <span className="gen-card-title">提取频率</span>
+                      <span className="gen-card-sub">多久回顾一次对话并沉淀记忆，越高越省 token</span>
+                    </div>
+                  </div>
+                  <div className="gen-card-body">
+                    <div className="gen-choice-list">
+                      {(
+                        [
+                          { id: 6 as const, label: '每 6 轮', desc: '更及时（推荐，token 消耗约 4%）' },
+                          { id: 12 as const, label: '每 12 轮', desc: '更省 token' },
+                          { id: 24 as const, label: '每 24 轮', desc: '最省 token' }
+                        ]
+                      ).map((o) => (
+                        <button
+                          type="button"
+                          key={o.id}
+                          className={'gen-choice' + (memoryInterval === o.id ? ' on' : '')}
+                          aria-pressed={memoryInterval === o.id}
+                          onClick={() => void saveMemoryInterval(o.id)}
+                        >
+                          <span className="gen-choice-ic"><GaugeIcon /></span>
+                          <span className="gen-choice-text">
+                            <span className="gen-choice-label">{o.label}</span>
+                            <span className="gen-choice-desc">{o.desc}</span>
+                          </span>
+                          <span className="gen-choice-check"><GenCheckIcon /></span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 记忆模型 */}
+                <div className="gen-card">
+                  <div className="gen-card-head">
+                    <span className="gen-card-ic"><ChipIcon /></span>
+                    <div className="gen-card-heading">
+                      <span className="gen-card-title">记忆模型</span>
+                      <span className="gen-card-sub">留空跟随聊天模型；填写三项即用独立模型做提取/仲裁/压缩</span>
+                    </div>
+                  </div>
+                  <div className="gen-card-body">
+                    <label className="field gen-field">
+                      <span className="gen-field-label"><LinkIcon />接口地址（留空 = 跟随聊天模型）</span>
+                      <input
+                        className="field-input"
+                        value={memoryBaseURL}
+                        placeholder="https://api.deepseek.com/v1"
+                        onChange={(e) => setMemoryBaseURL(e.target.value)}
+                        onBlur={() => void saveMemoryBaseURL(memoryBaseURL)}
+                      />
+                    </label>
+                    <label className="field gen-field">
+                      <span className="gen-field-label"><CubeIcon />模型名（留空 = 跟随聊天模型）</span>
+                      <input
+                        className="field-input"
+                        value={memoryModel}
+                        placeholder="deepseek-chat"
+                        onChange={(e) => setMemoryModel(e.target.value)}
+                        onBlur={() => void saveMemoryModel(memoryModel)}
+                      />
+                    </label>
+                    <label className="field gen-field">
+                      <span className="gen-field-label"><KeyIcon />API Key{memoryKeySet ? '（已配置）' : ''}</span>
+                      <input
+                        className="field-input"
+                        value={memoryApiKeyDraft}
+                        type="password"
+                        placeholder={memoryKeySet ? '已配置 · 输入新 Key 可更换' : 'sk-...'}
+                        onChange={(e) => setMemoryApiKeyDraft(e.target.value)}
+                        onBlur={() => void saveMemoryApiKey()}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* 自动记忆数据 */}
+                <div className="gen-card gen-card-danger">
+                  <div className="gen-card-head">
+                    <span className="gen-card-ic"><GenTrashIcon /></span>
+                    <div className="gen-card-heading">
+                      <span className="gen-card-title">自动记忆数据</span>
+                      <span className="gen-card-sub">清空全部自动积累的画像、近况与记忆片段，不可撤销</span>
+                    </div>
+                  </div>
+                  <div className="gen-card-body">
+                    <button
+                      type="button"
+                      className="memory-clear-btn"
+                      onClick={() => void clearAutoMemory()}
+                    >
+                      清空自动记忆
+                    </button>
+                    {memoryMsg && <p className="settings-feedback">{memoryMsg}</p>}
+                  </div>
+                </div>
 
                 <BackupSettingsTab />
               </>
