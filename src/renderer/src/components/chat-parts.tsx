@@ -8,6 +8,14 @@ export const WELCOME = {
   work: { title: "办公的琐事，可以安心托付。", line: "说说需要撰写、整理或规划的内容。" }
 };
 
+/* 统一 SVG chevron：与 FoldChevron 同一视口与描边规格，收起态指向右、展开态指向下。 */
 export function Chevron({ open }) {
-  return /* @__PURE__ */ jsxRuntimeExports.jsx("i", { className: "bucket-cv" + (open ? " open" : "") });
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("svg", {
+    className: "bucket-cv" + (open ? " open" : ""),
+    width: "12", height: "12", viewBox: "0 0 16 16",
+    fill: "none", stroke: "currentColor", strokeWidth: "2",
+    strokeLinecap: "round", strokeLinejoin: "round",
+    "aria-hidden": "true", focusable: "false",
+    children: jsxRuntimeExports.jsx("path", { d: "M3.25 6L8 10.5L12.75 6" })
+  });
 }

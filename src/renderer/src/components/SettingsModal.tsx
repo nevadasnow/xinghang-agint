@@ -10,6 +10,11 @@ echarts.use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, Leg
 import { VENDOR_PRESETS } from '../../../main/vendors'
 import ToolSettingsModal from './ToolSettingsModal'
 import SettingsNavIcon from './SettingsNavIcon'
+import {
+  EyeIcon, EyeOffIcon, EditIcon, PlugIcon, RefreshIcon, CheckIcon,
+  AlertIcon, StarIcon, SlidersIcon, ChevronIcon, TrashIcon, DocIcon
+} from './ModelSettingsIcons'
+import VendorLogo, { type VendorLogoName } from './VendorLogo'
 import BackupSettingsTab from './BackupSettingsTab'
 import AvatarCropModal from './AvatarCropModal'
 import AssetPickerModal from './AssetPickerModal'
@@ -340,6 +345,19 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   const [modelOptions, setModelOptions] = useState<string[]>([])
   const [fetching, setFetching] = useState(false)
   const [fetchState, setFetchState] = useState<{ ok: boolean; text: string } | null>(null)
+  /** 模型列表本地搜索过滤（只影响下拉呈现，不改已保存配置） */
+  const [modelFilter, setModelFilter] = useState('')
+
+  /** 高级参数一键恢复推荐值（保存后生效） */
+  function resetAdvanced(): void {
+    setTimeoutSec(120)
+    setMaxRetries(3)
+    setMaxToolRounds(6)
+    setCtxTokens(131072)
+    setMaxTokens(4096)
+    setTemperature(0.7)
+    setMsg('高级参数已恢复推荐值，点击保存后生效')
+  }
 
   // ---------- 外观 ----------
   const [theme, setThemeMode] = useState<ThemeMode>('sky')
@@ -576,6 +594,18 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   }, [open, current])
 
   const activePreset = useMemo(() => VENDOR_PRESETS.find((v) => v.id === presetId) ?? VENDOR_PRESETS[VENDOR_PRESETS.length - 1], [presetId])
+
+  /** 预设 id 或显示名 → 官方 Logo 名（智谱 preset 叫 glm，Logo 库叫 zhipu） */
+  const logoNameOf = (idOrName: string): VendorLogoName => {
+    // 先按预设 id 或显示名反查预设
+    const preset = VENDOR_PRESETS.find((v) => v.id === idOrName || v.name === idOrName)
+    const id = preset?.id ?? idOrName
+    const map: Record<string, VendorLogoName> = {
+      deepseek: 'deepseek', doubao: 'doubao', qwen: 'qwen',
+      glm: 'zhipu', minimax: 'minimax', kimi: 'kimi', custom: 'custom'
+    }
+    return map[id] ?? 'custom'
+  }
 
     function splashVideoName(url: string): string {
     try {
@@ -997,16 +1027,46 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
               <>
                 <div className="settings-section-title">模型设置</div>
 
-                <label className="field">
+                {/* 当前生效配置：一眼看到现在真正跑的是哪个模型（只读，来自已保存配置） */}
+                {current?.configured && (
+                  <div className="model-status-strip">
+                    <span className="mss-ic"><VendorLogo name={logoNameOf(current?.provider || '')} size={20} /></span>
+                    <div className="mss-body">
+                      <div className="mss-top">
+                        <span className="mss-label">当前生效</span>
+                        <span className="mss-name">{current.displayName || current.model || '未命名配置'}</span>
+                        <span className="mss-badge"><CheckIcon width={12} height={12} />运行中</span>
+                      </div>
+                      <div className="mss-meta">
+                        {current.provider || '自定义'} · {current.model || '—'}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="ms-subhead"><PlugIcon />连接配置</div>
+
+                {/* 服务商预设：卡片网格替代下拉，选哪个一眼看清 */}
+                <div className="field">
                   <span>服务商预设</span>
-                  <select value={presetId} onChange={(e) => applyPreset(e.target.value)}>
+                  <div className="vendor-grid">
                     {VENDOR_PRESETS.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.name}
-                      </option>
+                      <button
+                        key={v.id}
+                        type="button"
+                        className={'vendor-card' + (presetId === v.id ? ' on' : '')}
+                        onClick={() => applyPreset(v.id)}
+                        title={v.note || v.baseURL || '自定义 OpenAI 兼容接口'}
+                      >
+                        <span className="vendor-logo"><VendorLogo name={logoNameOf(v.id)} size={22} /></span>
+                        <span className="vendor-copy">
+                          <span className="vendor-name">{v.name.replace(/（.*?）/g, '')}</span>
+                          <span className="vendor-model">{v.defaultModel || '自定义接口'}</span>
+                        </span>
+                      </button>
                     ))}
-                  </select>
-                </label>
+                  </div>
+                </div>
 
                 <label className="field">
                   <span>配置名称（可选，用于档案管理）</span>
@@ -1041,9 +1101,10 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                         type="button"
                         className="key-toggle"
                         onClick={() => setShowKey((v) => !v)}
-                        title={showKey ? '隐藏' : '显示'}
+                        title={showKey ? '隐藏 Key' : '显示 Key'}
+                        aria-label={showKey ? '隐藏 Key' : '显示 Key'}
                       >
-                        {showKey ? '🙈' : '👁'}
+                        {showKey ? <EyeOffIcon /> : <EyeIcon />}
                       </button>
                     )}
                     {keyLocked && (
@@ -1056,43 +1117,57 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                           setShowKey(true)
                         }}
                         title="修改 API Key"
+                        aria-label="修改 API Key"
                       >
-                        ✎
+                        <EditIcon />
                       </button>
                     )}
                   </div>
                 </label>
 
-                {/* 连接并获取模型（参照参考图交互） */}
+                {/* 连接并获取模型：图标 + 状态徽章，成功/失败一眼可辨 */}
                 <div className="fetch-row">
-                  <button className="btn-primary btn-sm" onClick={fetchModels} disabled={fetching}>
-                    {fetching ? '获取中……' : '连接并获取模型'}
+                  <button className="btn-primary btn-sm with-icon" onClick={fetchModels} disabled={fetching}>
+                    <PlugIcon />{fetching ? '获取中……' : '连接并获取模型'}
                   </button>
                   {modelOptions.length > 0 && (
-                    <button className="btn-ghost btn-sm" onClick={fetchModels} disabled={fetching}>
-                      刷新列表
+                    <button className="btn-ghost btn-sm with-icon" onClick={fetchModels} disabled={fetching}>
+                      <RefreshIcon />刷新
                     </button>
                   )}
-                  {fetchState && (
-                    <span className={fetchState.ok ? 'fetch-ok' : 'fetch-err'}>{fetchState.text}</span>
-                  )}
                 </div>
+                {fetchState && (
+                  <div className={'fetch-status ' + (fetchState.ok ? 'ok' : 'err')}>
+                    {fetchState.ok ? <CheckIcon /> : <AlertIcon />}
+                    <span>{fetchState.text}</span>
+                  </div>
+                )}
 
                 {modelOptions.length > 0 && (
-                  <label className="field">
+                  <div className="field model-pick">
                     <span>从列表选择（{modelOptions.length} 个可选）</span>
+                    <div className="model-filter">
+                      <input
+                        value={modelFilter}
+                        onChange={(e) => setModelFilter(e.target.value)}
+                        placeholder="筛选模型名…"
+                        aria-label="筛选模型列表"
+                      />
+                    </div>
                     <select
                       value={modelOptions.includes(model) ? model : ''}
                       onChange={(e) => setModel(e.target.value)}
                     >
                       <option value="">—— 请选择模型 ——</option>
-                      {modelOptions.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
+                      {modelOptions
+                        .filter((m) => m.toLowerCase().includes(modelFilter.trim().toLowerCase()))
+                        .map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
                     </select>
-                  </label>
+                  </div>
                 )}
 
                 <label className="field">
@@ -1114,13 +1189,13 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
 
                 {/* 档案管理 */}
                 <div className="section-title">
-                  <span>已保存的模型档案</span>
-                  <button className="btn-ghost btn-sm" onClick={saveAsProfile}>
-                    ＋ 保存当前配置为档案
+                  <span><DocIcon />已保存的模型档案</span>
+                  <button className="btn-ghost btn-sm with-icon" onClick={saveAsProfile}>
+                    <span className="plus-sign">＋</span> 保存当前配置
                   </button>
                 </div>
                 {profiles.length === 0 ? (
-                  <p className="empty-hint">还没有档案。填入配置后点「＋ 保存当前配置为档案」，下次一键切换。</p>
+                  <p className="empty-hint">还没有档案。填入配置后点「保存当前配置」，下次一键切换。</p>
                 ) : (
                   <ul className="profile-list">
                     {profiles.map((p) => (
@@ -1129,9 +1204,17 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                         className={'profile-item' + (p.id === defaultProfileId ? ' is-default' : '')}
                         onClick={() => loadProfile(p)}
                       >
-                        <span className="profile-star" title={p.id === defaultProfileId ? '当前默认' : '设为默认'}>
-                          {p.id === defaultProfileId ? '★' : '☆'}
-                        </span>
+                        <button
+                          className="profile-star"
+                          title={p.id === defaultProfileId ? '当前默认' : '设为默认'}
+                          aria-label={p.id === defaultProfileId ? '当前默认' : '设为默认'}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            if (p.id !== defaultProfileId) setDefaultProfileId(p.id)
+                          }}
+                        >
+                          <StarIcon filled={p.id === defaultProfileId} />
+                        </button>
                         <span className="profile-main">
                           <span className="profile-name">
                             {p.name}
@@ -1142,18 +1225,14 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                           </span>
                         </span>
                         <span className="profile-ops" onClick={(e) => e.stopPropagation()}>
-                          {p.id !== defaultProfileId && (
-                            <button className="btn-ghost btn-xs" onClick={() => setDefaultProfileId(p.id)}>
-                              设为默认
-                            </button>
-                          )}
                           <button
-                            className="btn-ghost btn-xs danger"
+                            className="btn-ghost btn-xs danger icon-only"
                             onClick={() => deleteProfile(p.id)}
                             disabled={profiles.length === 1}
-                            title={profiles.length === 1 ? '至少保留一个档案' : '删除'}
+                            title={profiles.length === 1 ? '至少保留一个档案' : '删除档案'}
+                            aria-label="删除档案"
                           >
-                            删除
+                            <TrashIcon />
                           </button>
                         </span>
                       </li>
@@ -1161,9 +1240,11 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                   </ul>
                 )}
 
-                {/* 高级参数 */}
-                <button className="advanced-toggle" onClick={() => setAdvancedOpen((v) => !v)}>
-                  {advancedOpen ? '▾' : '▸'} 高级参数
+                {/* 高级参数：折叠 chevron 图标化 + 上下文/温度快捷档 + 恢复默认 */}
+                <button className={'advanced-toggle' + (advancedOpen ? ' open' : '')} onClick={() => setAdvancedOpen((v) => !v)}>
+                  <SlidersIcon />
+                  <span>高级参数</span>
+                  <ChevronIcon className="adv-chev" />
                 </button>
                 {advancedOpen && (
                   <div className="advanced-box">
@@ -1182,6 +1263,18 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                     <label className="field">
                       <span>上下文窗口（tokens）</span>
                       <input type="number" min={4096} value={ctxTokens} onChange={(e) => setCtxTokens(Number(e.target.value) || 131072)} />
+                      <div className="quick-chips">
+                        {[32768, 65536, 131072, 200000].map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            className={'quick-chip' + (ctxTokens === n ? ' on' : '')}
+                            onClick={() => setCtxTokens(n)}
+                          >
+                            {n >= 1000 ? `${n / 1000}K` : n}
+                          </button>
+                        ))}
+                      </div>
                     </label>
                     <label className="field">
                       <span>最大回复 Token 数（0=不限制）</span>
@@ -1190,7 +1283,26 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                     <label className="field">
                       <span>温度（0–2，越高越发散）</span>
                       <input type="number" min={0} max={2} step={0.1} value={temperature} onChange={(e) => setTemperature(Math.min(2, Math.max(0, Number(e.target.value) || 0)))} />
+                      <div className="quick-chips">
+                        {[
+                          { label: '严谨', value: 0.2 },
+                          { label: '均衡', value: 0.7 },
+                          { label: '创意', value: 1.2 }
+                        ].map((t) => (
+                          <button
+                            key={t.label}
+                            type="button"
+                            className={'quick-chip' + (Math.abs(temperature - t.value) < 0.001 ? ' on' : '')}
+                            onClick={() => setTemperature(t.value)}
+                          >
+                            {t.label}
+                          </button>
+                        ))}
+                      </div>
                     </label>
+                    <button type="button" className="btn-ghost btn-sm with-icon adv-reset" onClick={resetAdvanced}>
+                      <RefreshIcon />恢复推荐值
+                    </button>
                   </div>
                 )}
               </>

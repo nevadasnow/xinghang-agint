@@ -551,17 +551,17 @@
 }
 
 .session-item:hover {
-  background: rgba(74, 156, 255, 0.07);
+  background: color-mix(in srgb, var(--sk-accent) 7%, transparent);
 }
 
 .session-item.active {
-  background: linear-gradient(120deg, rgba(74, 156, 255, 0.14), rgba(91, 155, 213, 0.1));
-  border-color: rgba(74, 156, 255, 0.28);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--sk-accent) 14%, transparent), color-mix(in srgb, var(--sk-500) 10%, transparent));
+  border-color: color-mix(in srgb, var(--sk-accent) 32%, transparent);
 }
 
 .session-mode {
   font-size: var(--fs-min);
-  color: var(--sk-accent, #4A9CFF);
+  color: var(--sk-accent);
   flex: 0 0 auto;
 }
 
@@ -2649,23 +2649,19 @@
   outline-offset: -2px;
 }
 
-/* ★ V 形箭头：6px 方块 + 两条 1.5px 边，靠旋转表达收起 / 展开（不用 ▸ 字符） */
+/* ★ 统一 SVG chevron：同 FoldChevron 规格，收起指向右 / 展开指向下 */
 .bucket-cv {
   flex: none;
-  width: 6px;
-  height: 6px;
-  /* gap 已是 1px，靠外边距把箭头与后面的内容拉开 */
-  margin-right: 6px;
-  border-bottom: 1.5px solid;
-  border-right: 1.5px solid;
-  border-color: var(--text-3);
-  opacity: 0.55;
-  transform: rotate(-45deg);
-  transition: transform 0.15s ease;
+  display: block;
+  color: var(--text-3);
+  opacity: 0.6;
+  margin-right: 5px;
+  transform: rotate(-90deg);
+  transition: transform 0.16s ease, color 0.16s ease;
 }
 
 .bucket-cv.open {
-  transform: rotate(45deg);
+  transform: rotate(0deg);
 }
 
 /* 分类圆点 */
@@ -2710,9 +2706,14 @@
 /* 计数 */
 .bucket-n {
   flex: none;
+  min-width: 19px;
+  text-align: center;
   color: var(--text-3);
   font: 400 11px/1.2 inherit;
   font-variant-numeric: tabular-nums;
+  padding: 1px 5px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--text-3) 13%, transparent);
 }
 
 /* 行内操作按钮：默认 .48，悬停显形 */
@@ -2835,9 +2836,8 @@
 }
 
 .session-item.active {
-  background: linear-gradient(120deg, rgba(74, 156, 255, 0.14), rgba(91, 155, 213, 0.1));
   background: linear-gradient(120deg, color-mix(in srgb, var(--sk-accent) 14%, transparent), color-mix(in srgb, var(--sk-500) 10%, transparent));
-  box-shadow: inset 0 0 0 1px rgba(74, 156, 255, 0.28);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sk-accent) 32%, transparent);
 }
 
 /* 会话行内「移动到」：默认半透明，悬停显形 */
@@ -4482,46 +4482,97 @@
 .rail-sect {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
+
+/* 分组头：SVG 箭头 + 语义图标 + 标题 + 计数胶囊，统一 30px 行高 */
 .sect-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 4px 3px;
+  min-height: 30px;
+  padding: 0 4px;
   cursor: pointer;
-  border-radius: 8px;
+  border-radius: 9px;
   user-select: none;
+  transition: background 0.16s ease;
 }
 .sect-head:hover {
-  background: var(--bg-mid);
+  background: color-mix(in srgb, var(--sk-accent) 7%, transparent);
+}
+.sect-head .bucket-cv {
+  color: var(--text-3);
+  opacity: 0.6;
+}
+.sect-head:hover .bucket-cv {
+  color: var(--sk-600);
+  opacity: 1;
+}
+/* 语义图标：小圆角容器 + 主题色微底，三组用色相微差区分 */
+.sect-glyph {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--sk-600);
+  background: color-mix(in srgb, var(--sk-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sk-accent) 22%, transparent);
+}
+.sect-glyph svg {
+  display: block;
+}
+.sect-recent .sect-glyph {
+  color: var(--text-2);
+  background: color-mix(in srgb, var(--text-3) 12%, transparent);
+  border-color: color-mix(in srgb, var(--text-3) 20%, transparent);
 }
 .sect-title {
   font-size: var(--fs-xs);
   font-weight: 700;
-  color: var(--text-2);
-  letter-spacing: 1px;
+  color: var(--text-1);
+  letter-spacing: 0.5px;
 }
+/* 计数胶囊：等宽数字、弱化底，紧跟标题 */
 .sect-n {
+  flex: none;
+  min-width: 20px;
+  text-align: center;
   font-size: var(--fs-min);
-  color: var(--text-3);
-  margin-left: 2px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--text-3) 13%, transparent);
 }
 .sect-head .org-add {
   margin-left: auto;
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--line);
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--stroke);
   border-radius: 7px;
   background: transparent;
   color: var(--text-2);
-  font-size: var(--fs-base);
   line-height: 1;
   cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.sect-head .org-add svg {
+  display: block;
 }
 .sect-head .org-add:hover {
-  color: var(--text-1);
-  border-color: var(--stroke-strong);
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--sk-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--sk-accent) 12%, transparent);
+}
+.sect-head:focus-visible,
+.sect-head .org-add:focus-visible {
+  outline: 2px solid var(--sk-accent);
+  outline-offset: 2px;
 }
 .sect-body {
   display: flex;
@@ -4539,15 +4590,19 @@
   width: 22px;
   height: 22px;
   margin-left: auto;
+  display: grid;
+  place-items: center;
   border: none;
   background: transparent;
   color: var(--text-3);
-  font-size: var(--fs-md);
   line-height: 1;
   border-radius: 6px;
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.12s;
+}
+.more-btn svg {
+  display: block;
 }
 .sess-wrap:hover .more-btn,
 .session-item.active .more-btn,
@@ -4560,9 +4615,15 @@
 }
 .session-pin {
   flex: none;
-  font-size: var(--fs-min);
-  color: var(--sk-accent, #4A9CFF);
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  color: var(--sk-accent);
   margin-right: 1px;
+}
+.session-pin svg {
+  display: block;
 }
 
 /* 深色三点菜单（参照图1 黑底样式） */

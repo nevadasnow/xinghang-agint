@@ -32,6 +32,7 @@ import { IcSliders, IcFolder, IcShield } from '../components/chat-icons'
 import { FoldChevron } from '../components/FoldChevron'
 import { fmtTime2, fmtTok, stripTimePrefix } from '../utils/chat-utils'
 import { WELCOME, Chevron } from '../components/chat-parts'
+import { SectGlyph, PinGlyph, MoreGlyph, PlusGlyph } from '../components/SessionIcons'
 export default Chat
 
 /** 项目根目录（电脑操作-项目文件夹面板默认操作对象） */
@@ -1042,7 +1043,7 @@ function Chat({
         onClick: () => openSession(s),
         onContextMenu: (e) => openMenu(e, "session", s),
         children: [
-          s.pinned && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "session-pin", title: "已置顶", children: "⬆" }),
+          s.pinned && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "session-pin", title: "已置顶", children: /* @__PURE__ */ jsxRuntimeExports.jsx(PinGlyph, {}) }),
           ar && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "session-role", title: `和${AGENT_ROLES[ar].name}的对话`, children: /* @__PURE__ */ jsxRuntimeExports.jsx("img", { src: getEffectiveAgentAvatar(ar), alt: AGENT_ROLES[ar].name }) }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "session-mode", children: modeIconNode(s.mode) }),
           ar && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "session-role-tag", children: AGENT_ROLES[ar].name }),
@@ -1055,7 +1056,7 @@ function Chat({
               title: "更多操作",
               "aria-label": "更多操作",
               onClick: (e) => openMenu(e, "session", s),
-              children: "⋯"
+              children: /* @__PURE__ */ jsxRuntimeExports.jsx(MoreGlyph, {})
             }
           )
         ]
@@ -1123,16 +1124,18 @@ function Chat({
             org.loading && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "session-empty", children: "正在读取归类……" }),
             !org.loading && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rail-sect" + (sectOpen.pinned ? " open" : ""), children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sect-head", onClick: () => toggleSect("pinned"), children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sect-head sect-pinned", onClick: () => toggleSect("pinned"), children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsx(Chevron, { open: sectOpen.pinned }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "sect-glyph", children: /* @__PURE__ */ jsxRuntimeExports.jsx(SectGlyph, { kind: "pinned" }) }),
                   /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "sect-title", children: "置顶" }),
                   /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "sect-n", children: pinnedList.length })
                 ] }),
                 sectOpen.pinned && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "sect-body", children: pinnedList.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "bucket-empty", children: "暂无置顶对话（在对话的 ⋯ 里选「置顶」）" }) : pinnedList.map((s) => renderSession(s)) })
               ] }),
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rail-sect" + (sectOpen.projects ? " open" : ""), children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sect-head", onClick: () => toggleSect("projects"), children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sect-head sect-projects", onClick: () => toggleSect("projects"), children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsx(Chevron, { open: sectOpen.projects }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "sect-glyph", children: /* @__PURE__ */ jsxRuntimeExports.jsx(SectGlyph, { kind: "projects" }) }),
                   /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "sect-title", children: "项目" }),
                   /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "sect-n", children: projectBuckets.length }),
                   /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -1147,7 +1150,7 @@ function Chat({
                         setNameColor("");
                         setNameModal({ kind: "create" });
                       },
-                      children: "＋"
+                      children: /* @__PURE__ */ jsxRuntimeExports.jsx(PlusGlyph, {})
                     }
                   )
                 ] }),
@@ -1179,7 +1182,7 @@ function Chat({
                           title: "项目操作",
                           "aria-label": "项目操作",
                           onClick: (e) => openMenu(e, "project", { id: b.id, name: b.name, color: b.color }),
-                          children: "⋯"
+                          children: /* @__PURE__ */ jsxRuntimeExports.jsx(MoreGlyph, {})
                         }
                       )
                     ] }),
@@ -1188,8 +1191,9 @@ function Chat({
                 }) })
               ] }),
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rail-sect" + (sectOpen.recent ? " open" : ""), children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sect-head", onClick: () => toggleSect("recent"), children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sect-head sect-recent", onClick: () => toggleSect("recent"), children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsx(Chevron, { open: sectOpen.recent }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "sect-glyph", children: /* @__PURE__ */ jsxRuntimeExports.jsx(SectGlyph, { kind: "recent" }) }),
                   /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "sect-title", children: "最近" }),
                   /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "sect-n", children: recentList.length })
                 ] }),
