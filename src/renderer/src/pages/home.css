@@ -4334,9 +4334,19 @@ button.profile-star:hover { color: var(--gold); transform: scale(1.12); }
   display: flex;
   flex-direction: column;
   gap: 3px;
+  width: 100%;
   padding: 9px 12px;
+  border: 1px solid transparent;
   border-radius: 10px;
   background: var(--bg-input, rgba(32, 48, 78, 0.92));
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.usage-model-row:hover { border-color: var(--stroke-strong, var(--stroke)); }
+.usage-model-row.on {
+  border-color: color-mix(in srgb, var(--sk-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--sk-accent) 10%, var(--bg-input, var(--card-solid)));
 }
 .usage-model-name {
   font-size: var(--fs-sm);
@@ -4407,6 +4417,77 @@ button.profile-star:hover { color: var(--gold); transform: scale(1.12); }
   color: var(--accent-ink, var(--sk-accent));
   background: color-mix(in srgb, var(--sk-accent) 14%, var(--card-solid));
   font-weight: 600;
+}
+
+/* 统计模型选择器 */
+.insight-model-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 11px;
+  background: var(--bg-input, var(--card-solid));
+}
+.imb-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.imb-label svg { color: var(--sk-accent); }
+.imb-select-wrap {
+  position: relative;
+  flex: 1 1 240px;
+  min-width: 180px;
+}
+.imb-select {
+  width: 100%;
+  padding: 7px 28px 7px 11px;
+  border: 1px solid var(--stroke-strong, var(--stroke));
+  border-radius: 8px;
+  background: var(--card-solid);
+  color: var(--text-1);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  appearance: none;
+  outline: none;
+  transition: border-color 0.16s ease;
+}
+.imb-select:hover { border-color: var(--sk-accent); }
+.imb-select-wrap::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.6px solid var(--text-3);
+  border-bottom: 1.6px solid var(--text-3);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+.imb-logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: #f4f7fb;
+  border: 1px solid var(--stroke);
+}
+.imb-hint {
+  flex: 1 1 100%;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .insight-kpis {

@@ -1578,7 +1578,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
             )}
 
             {tab === 'usage' && (
-              usage ? <UsageInsights usage={usage} theme={theme} onRefresh={refreshUsage} onClear={clearUsage} />
+              usage ? <UsageInsights usage={usage} theme={theme} currentModelKey={current ? `${current.provider}/${current.model}` : ''} onRefresh={refreshUsage} onClear={clearUsage} />
                 : <div className="usage-empty">加载中……</div>
             )}
             {tab === 'profile' && (

@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Session, UsageStats, DailyUsage } from '../../../shared/types'
+import type { Session, UsageStats, DailyUsage, ModelUsageEntry } from '../../../shared/types'
 import { cssVar, CHART_PALETTE } from './settings-utils'
-import { estimateCost, fmtUSD, splitModelKey } from './usage-pricing'
 import VendorLogo, { type VendorLogoName } from './VendorLogo'
 import {
-  SessionsIcon, TokensIcon, CostIcon, CacheIcon, CallsIcon, MemoryIcon,
-  HeatIcon, ChartIcon, SearchIcon, RefreshIcon
+  SessionsIcon, TokensIcon, ClockIcon, CacheIcon, CallsIcon, MemoryIcon,
+  HeatIcon, ChartIcon, SearchIcon, RefreshIcon, ModelIcon
 } from './UsageInsightsIcons'
 import * as echarts from 'echarts/core'
 import { BarChart, LineChart, PieChart } from 'echarts/charts'
@@ -16,6 +15,7 @@ echarts.use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, Leg
 
 type Range = 'today' | '7d' | '30d'
 type SortKey = 'recent' | 'tokens' | 'context'
+const ALL = '__all__'
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 const dayKey = (ts: number): string => {
@@ -28,55 +28,70 @@ const shiftDay = (base: Date, delta: number): string => {
 }
 const d0 = (d: Date): number => d.getDate()
 const fmtTok = (n: number): string => (n >= 1000000 ? (n / 1000000).toFixed(1) + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(Math.round(n)))
+const fmtSec = (ms: number): string => (ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : Math.round(ms) + 'ms')
 
-/** 一天的预估费用；未计价的模型跳过 */
-function dayCost(day: DailyUsage | undefined): number | null {
-  if (!day) return null
-  let sum = 0
-  let any = false
-  for (const [key, m] of Object.entries(day.byModel ?? {})) {
-    const { provider, model } = splitModelKey(key)
-    const c = estimateCost(provider, model, m.promptTokens, m.completionTokens, m.cacheHitTokens)
-    if (c != null) { sum += c; any = true }
-  }
-  return any ? sum : null
+/** 把 byModel 的 key 拆成 { provider, model }；旧格式（纯模型名）provider 为空 */
+function splitModelKey(key: string): { provider: string; model: string; legacy: boolean } {
+  const i = key.indexOf('/')
+  if (i <= 0) return { provider: '', model: key, legacy: true }
+  return { provider: key.slice(0, i), model: key.slice(i + 1), legacy: false }
 }
 
-/** 汇总若干天的费用；全部未计价返回 null */
-function rangeCost(days: Record<string, DailyUsage> | undefined, keys: string[]): number | null {
-  let sum = 0
-  let any = false
-  for (const k of keys) {
-    const c = dayCost(days?.[k])
-    if (c != null) { sum += c; any = true }
-  }
-  return any ? sum : null
+/** 服务商显示名 → 官方 logo 名（provider 存的是预设显示名，不是预设 id） */
+function logoOf(provider: string): VendorLogoName {
+  const p = provider.toLowerCase()
+  if (p.includes('deepseek')) return 'deepseek'
+  if (p.includes('豆包') || p.includes('火山') || p.includes('bytedance') || p.includes('volcengine')) return 'doubao'
+  if (p.includes('通义') || p.includes('qwen') || p.includes('alibaba')) return 'qwen'
+  if (p.includes('智谱') || p.includes('glm') || p.includes('zhipu') || p.includes('bigmodel')) return 'zhipu'
+  if (p.includes('minimax') || p.includes('稀宇')) return 'minimax'
+  if (p.includes('kimi') || p.includes('月之暗面') || p.includes('moonshot')) return 'kimi'
+  return 'custom'
 }
 
-function sumDays(days: Record<string, DailyUsage> | undefined, keys: string[]) {
-  let calls = 0, prompt = 0, completion = 0, total = 0, hit = 0, miss = 0
+/** 汇总若干天的数据；modelKey=ALL 时取全量，否则只取该模型条目 */
+function sumDays(days: Record<string, DailyUsage> | undefined, keys: string[], modelKey: string) {
+  let calls = 0, prompt = 0, completion = 0, total = 0, hit = 0, miss = 0, durationMs = 0, timedCalls = 0
   for (const k of keys) {
     const d = days?.[k]
     if (!d) continue
-    calls += d.calls; prompt += d.promptTokens; completion += d.completionTokens
-    total += d.totalTokens; hit += d.cacheHitTokens; miss += d.cacheMissTokens
+    if (modelKey === ALL) {
+      calls += d.calls; prompt += d.promptTokens; completion += d.completionTokens
+      total += d.totalTokens; hit += d.cacheHitTokens; miss += d.cacheMissTokens
+      for (const e of Object.values(d.byModel ?? {})) {
+        durationMs += e.durationMs ?? 0; timedCalls += e.timedCalls ?? 0
+      }
+    } else {
+      const e: ModelUsageEntry | undefined = d.byModel?.[modelKey]
+      if (!e) continue
+      calls += e.calls; prompt += e.promptTokens; completion += e.completionTokens
+      total += e.promptTokens + e.completionTokens
+      hit += e.cacheHitTokens; miss += e.cacheMissTokens
+      durationMs += e.durationMs ?? 0; timedCalls += e.timedCalls ?? 0
+    }
   }
-  return { calls, prompt, completion, total, hit, miss }
+  return { calls, prompt, completion, total, hit, miss, durationMs, timedCalls }
 }
 
 interface Props {
   usage: UsageStats
   theme: string
+  /** 当前配置模型的复合 key：provider/model，用于默认筛选 */
+  currentModelKey: string
   onRefresh: () => Promise<void>
   onClear: () => Promise<void>
 }
 
-export default function UsageInsights({ usage, theme, onRefresh, onClear }: Props) {
+export default function UsageInsights({ usage, theme, currentModelKey, onRefresh, onClear }: Props) {
   const [range, setRange] = useState<Range>('7d')
   const [dayFilter, setDayFilter] = useState<string | null>(null)
   const [sortKey, setSortKey] = useState<SortKey>('recent')
   const [query, setQuery] = useState('')
   const [sessions, setSessions] = useState<Session[]>([])
+  const [selectedModel, setSelectedModel] = useState(currentModelKey || ALL)
+
+  // 配置里切换了当前模型时，自动跟随（用户手动选过其它模型则仍允许覆盖）
+  useEffect(() => { if (currentModelKey) setSelectedModel(currentModelKey) }, [currentModelKey])
 
   useEffect(() => {
     let alive = true
@@ -90,22 +105,46 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
     return Array.from({ length: n }, (_, i) => shiftDay(today, -(n - 1 - i)))
   }, [range, today])
 
-  const sums = useMemo(() => sumDays(usage.daily, periodKeys), [usage.daily, periodKeys])
-  const cost = useMemo(() => rangeCost(usage.daily, periodKeys), [usage.daily, periodKeys])
-  const cacheRate = sums.hit + sums.miss > 0 ? Math.round((sums.hit / (sums.hit + sums.miss)) * 100) : null
+  /** 可选模型：历史有记录的 + 当前配置模型（即使还没产生数据） */
+  const modelOptions = useMemo(() => {
+    const rows = Object.entries(usage.byModel ?? {}).map(([key, m]) => ({
+      key, lastAt: m.lastAt ?? 0, current: key === currentModelKey
+    }))
+    if (currentModelKey && !rows.some((r) => r.key === currentModelKey)) {
+      rows.push({ key: currentModelKey, lastAt: Date.now(), current: true })
+    }
+    rows.sort((a, b) => Number(b.current) - Number(a.current) || b.lastAt - a.lastAt)
+    return rows
+  }, [usage.byModel, currentModelKey])
 
-  /** KPI：活跃会话 = 区间内有更新且带 tokenUsage 的会话 */
+  const sums = useMemo(() => sumDays(usage.daily, periodKeys, selectedModel), [usage.daily, periodKeys, selectedModel])
+  const cacheRate = sums.hit + sums.miss > 0 ? Math.round((sums.hit / (sums.hit + sums.miss)) * 100) : null
+  const avgMs = sums.timedCalls > 0 ? sums.durationMs / sums.timedCalls : null
+  const selName = selectedModel === ALL ? '' : splitModelKey(selectedModel).model
+
+  const selectedLabel = useMemo(() => {
+    if (selectedModel === ALL) return '全部模型'
+    const { provider, model } = splitModelKey(selectedModel)
+    return (provider ? provider.split('（')[0] + ' · ' : '') + model
+  }, [selectedModel])
+
+  /** KPI：活跃会话 = 区间内更新且带 tokenUsage，命中当前筛选模型的会话 */
   const activeSessions = useMemo(() => {
     const set = new Set(periodKeys)
-    return sessions.filter((s) => s.tokenUsage && set.has(dayKey(s.updatedAt))).length
-  }, [sessions, periodKeys])
+    return sessions.filter((s) => {
+      if (!s.tokenUsage || !set.has(dayKey(s.updatedAt))) return false
+      if (selectedModel === ALL) return true
+      return Object.keys(s.tokenUsage.byModel ?? {}).includes(selName)
+    }).length
+  }, [sessions, periodKeys, selectedModel, selName])
 
-  /** 会话卡片：按当前筛选/搜索/排序 */
+  /** 会话卡片：按当前模型/日期/搜索/排序过滤 */
   const cardSessions = useMemo(() => {
     const q = query.trim().toLowerCase()
     const list = sessions.filter((s) => {
       if (!s.tokenUsage) return false
       if (dayFilter && dayKey(s.updatedAt) !== dayFilter) return false
+      if (selectedModel !== ALL && !Object.keys(s.tokenUsage.byModel ?? {}).includes(selName)) return false
       if (q && !s.title.toLowerCase().includes(q)) return false
       return true
     })
@@ -115,13 +154,10 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
       return b.updatedAt - a.updatedAt
     })
     return list
-  }, [sessions, dayFilter, query, sortKey])
+  }, [sessions, dayFilter, query, sortKey, selectedModel, selName])
 
-  /** 7 天柱图容器 */
   const barRef = useRef<HTMLDivElement | null>(null)
-  const barChartRef = useRef<ECharts | null>(null)
   const pieRef = useRef<HTMLDivElement | null>(null)
-  const pieChartRef = useRef<ECharts | null>(null)
 
   useEffect(() => {
     if (!barRef.current || !pieRef.current) return
@@ -133,39 +169,40 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
     const tip = { triggerOn: 'click' as const, renderMode: 'richText' as const, confine: true }
     const fmtAxis = (v: number): string => (v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : v >= 1000 ? (v / 1000).toFixed(0) + 'k' : String(v))
 
-    barChartRef.current?.dispose()
     const bar = echarts.init(barRef.current)
-    barChartRef.current = bar
     const days = periodKeys.slice(-7)
-    const tokens = days.map((k) => usage.daily?.[k]?.totalTokens ?? 0)
-    const costs = days.map((k) => dayCost(usage.daily?.[k]) ?? 0)
+    const tokens = days.map((k) => sumDays(usage.daily, [k], selectedModel).total)
+    // 平均响应耗时（秒）：同一天该模型的累计耗时 / 计入耗时的调用数
+    const latencies = days.map((k) => {
+      const s = sumDays(usage.daily, [k], selectedModel)
+      return s.timedCalls > 0 ? Number((s.durationMs / s.timedCalls / 1000).toFixed(2)) : 0
+    })
     bar.setOption({
       grid: { left: 44, right: 46, top: 30, bottom: 26, containLabel: true },
       tooltip: { ...tip, trigger: 'axis', formatter: (ps: any) => {
         if (!ps?.length) return ''
         const i = ps[0].dataIndex
-        return days[i] + String.fromCharCode(10) + '计费 Tokens ' + tokens[i].toLocaleString() + (costs[i] > 0 ? String.fromCharCode(10) + '参考费用 ' + fmtUSD(costs[i]) : '')
+        return days[i] + String.fromCharCode(10) + 'Tokens ' + tokens[i].toLocaleString() + (latencies[i] > 0 ? String.fromCharCode(10) + '平均响应 ' + latencies[i].toFixed(2) + 's' : '')
       } },
       xAxis: { type: 'category', data: days.map((d) => d.slice(5)), axisLabel: axisStyle, axisLine: { lineStyle: { color: lineColor } } },
       yAxis: [
         { type: 'value', axisLabel: { ...axisStyle, formatter: fmtAxis }, splitLine: { lineStyle: { color: lineColor } } },
-        { type: 'value', axisLabel: { ...axisStyle, formatter: (v: number) => '$' + v.toFixed(2) }, splitLine: { show: false } }
+        { type: 'value', axisLabel: { ...axisStyle, formatter: (v: number) => v.toFixed(1) + 's' }, splitLine: { show: false } }
       ],
       series: [
         { name: 'Tokens', type: 'bar', data: tokens, barMaxWidth: 24, itemStyle: { color: accent, borderRadius: [4, 4, 0, 0] } },
-        { name: '费用', type: 'line', yAxisIndex: 1, data: costs, smooth: true, symbolSize: 5, lineStyle: { width: 2, color: CHART_PALETTE[2] }, itemStyle: { color: CHART_PALETTE[2] } }
+        { name: '平均响应', type: 'line', yAxisIndex: 1, data: latencies, smooth: true, symbolSize: 5, connectNulls: false, lineStyle: { width: 2, color: CHART_PALETTE[2] }, itemStyle: { color: CHART_PALETTE[2] } }
       ]
     } as EChartsCoreOption)
 
-    pieChartRef.current?.dispose()
     const pie = echarts.init(pieRef.current)
-    pieChartRef.current = pie
-    const byModel = sums.calls ? usage.byModel : {}
-    const rows = Object.entries(byModel)
-      .map(([key, m]) => ({ key, value: m.promptTokens + m.completionTokens }))
-      .filter((r) => r.value > 0)
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 8)
+    // Token 构成：输入（未命中）/ 输出 / 缓存命中，跟随选中模型
+    const miss = sums.prompt - sums.hit
+    const parts = [
+      { name: '输入', value: Math.max(0, miss) },
+      { name: '输出', value: sums.completion },
+      { name: '缓存命中', value: sums.hit }
+    ].filter((p) => p.value > 0)
     pie.setOption({
       tooltip: { ...tip, trigger: 'item', formatter: (p: any) => p ? p.name + String.fromCharCode(10) + p.value.toLocaleString() + ' tokens（' + p.percent + '%）' : '' },
       legend: { bottom: 0, left: 'center', textStyle: { color: textColor, fontSize: 10.5 }, itemWidth: 12, itemHeight: 8, type: 'scroll' },
@@ -175,7 +212,7 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
         itemStyle: { borderRadius: 5, borderColor: cssVar('--card', '#fff'), borderWidth: 2 },
         label: { show: false },
         emphasis: { label: { show: true, color: textColor, fontSize: 12, formatter: '{b}\n{d}%' } },
-        data: rows.map((r) => ({ name: r.key, value: r.value }))
+        data: parts
       }]
     } as EChartsCoreOption)
 
@@ -184,11 +221,10 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
     return () => {
       window.removeEventListener('resize', onResize)
       bar.dispose(); pie.dispose()
-      barChartRef.current = null; pieChartRef.current = null
     }
-  }, [usage, periodKeys, sums.calls, theme])
+  }, [usage.daily, sums, periodKeys, selectedModel, theme])
 
-  /** 最近 8 周热力图：列=周（旧→新），行=周一到周日 */
+  /** 最近 8 周热力图：列=周（旧→新），行=周一到周日，跟随选中模型 */
   const heat = useMemo(() => {
     const weeks: Array<Array<{ key: string; value: number }>> = []
     for (let w = 7; w >= 0; w--) {
@@ -196,22 +232,23 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
       for (let dow = 0; dow < 7; dow++) {
         const d = new Date(today.getFullYear(), today.getMonth(), d0(today) - (w * 7) - (6 - dow))
         const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-        col.push({ key, value: usage.daily?.[key]?.totalTokens ?? 0 })
+        col.push({ key, value: sumDays(usage.daily, [key], selectedModel).total })
       }
       weeks.push(col)
     }
     const max = Math.max(1, ...weeks.flat().map((c) => c.value))
     return { weeks, max }
-  }, [usage.daily, today])
+  }, [usage.daily, today, selectedModel])
 
+  /** 按模型明细：点击行即切换筛选 */
   const modelRows = useMemo(() => {
-    return Object.entries(usage.byModel)
+    return Object.entries(usage.byModel ?? {})
       .map(([key, m]) => {
         const { provider, model, legacy } = splitModelKey(key)
-        const c = estimateCost(provider, model, m.promptTokens, m.completionTokens, m.cacheHitTokens)
         const rate = m.cacheHitTokens + m.cacheMissTokens > 0
           ? Math.round((m.cacheHitTokens / (m.cacheHitTokens + m.cacheMissTokens)) * 100) : null
-        return { key, provider, model, legacy, m, cost: c, rate }
+        const avg = (m.timedCalls ?? 0) > 0 ? (m.durationMs ?? 0) / (m.timedCalls ?? 0) : null
+        return { key, provider, model, legacy, m, rate, avg }
       })
       .sort((a, b) => b.m.lastAt - a.m.lastAt)
   }, [usage.byModel])
@@ -225,7 +262,7 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
       <div className="insight-head">
         <div>
           <div className="insight-title">用量洞察</div>
-          <p className="appearance-hint">本机模型的 Token 用量、参考费用与缓存效率。数据仅保存在本地，参考费用按 models.dev 挂牌价估算，非服务商账单。</p>
+          <p className="appearance-hint">本机模型的 Token 用量、响应耗时与缓存效率。数据仅保存在本地，按所选模型统计。</p>
         </div>
         <div className="insight-range" role="group" aria-label="时间范围">
           {([['today', '今天'], ['7d', '7 天'], ['30d', '30 天']] as Array<[Range, string]>).map(([id, label]) => (
@@ -234,10 +271,28 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
         </div>
       </div>
 
+      {/* 模型选择器：默认当前使用模型，可切换历史用过的模型 */}
+      <div className="insight-model-bar">
+        <span className="imb-label"><ModelIcon size={15} /> 统计模型</span>
+        <div className="imb-select-wrap">
+          <select className="imb-select" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setDayFilter(null) }} aria-label="选择统计模型">
+            <option value={ALL}>全部模型（汇总）</option>
+            {modelOptions.map((o) => {
+              const { provider, model } = splitModelKey(o.key)
+              return <option key={o.key} value={o.key}>{o.current ? '● 当前 · ' : ''}{(provider ? provider.split('（')[0] + ' · ' : '') + model}</option>
+            })}
+          </select>
+        </div>
+        {selectedModel !== ALL && (
+          <span className="imb-logo"><VendorLogo name={logoOf(splitModelKey(selectedModel).provider)} size={16} /></span>
+        )}
+        <span className="imb-hint">{selectedLabel}</span>
+      </div>
+
       <div className="insight-kpis">
         <div className="insight-kpi"><span className="ik-ic"><SessionsIcon /></span><span className="ik-label">活跃会话</span><span className="ik-num">{activeSessions}</span></div>
-        <div className="insight-kpi"><span className="ik-ic"><TokensIcon /></span><span className="ik-label">计费 Tokens</span><span className="ik-num">{fmtTok(sums.total)}</span></div>
-        <div className="insight-kpi"><span className="ik-ic"><CostIcon /></span><span className="ik-label">参考费用</span><span className="ik-num">{cost != null ? fmtUSD(cost) : '—'}</span></div>
+        <div className="insight-kpi"><span className="ik-ic"><TokensIcon /></span><span className="ik-label">Tokens</span><span className="ik-num">{fmtTok(sums.total)}</span></div>
+        <div className="insight-kpi"><span className="ik-ic"><ClockIcon /></span><span className="ik-label">平均响应</span><span className="ik-num">{avgMs != null ? fmtSec(avgMs) : '—'}</span></div>
         <div className="insight-kpi"><span className="ik-ic"><CacheIcon /></span><span className="ik-label">缓存命中率</span><span className="ik-num">{cacheRate != null ? cacheRate + '%' : '—'}</span></div>
         <div className="insight-kpi"><span className="ik-ic"><CallsIcon /></span><span className="ik-label">模型请求</span><span className="ik-num">{sums.calls.toLocaleString()}</span></div>
         <div className="insight-kpi"><span className="ik-ic"><MemoryIcon /></span><span className="ik-label">记忆 Tokens</span><span className="ik-num">{fmtTok(usage.memoryTotalTokens ?? 0)}</span></div>
@@ -245,11 +300,11 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
 
       <div className="insight-charts">
         <div className="insight-card">
-          <div className="insight-card-head"><span className="ich-ic"><ChartIcon /></span><span>用量趋势 · 近 7 天</span><span className="ich-sub">Tokens / 参考费用</span></div>
+          <div className="insight-card-head"><span className="ich-ic"><ChartIcon /></span><span>用量趋势 · 近 7 天</span><span className="ich-sub">Tokens / 平均响应</span></div>
           <div ref={barRef} className="insight-chart-box" />
         </div>
         <div className="insight-card">
-          <div className="insight-card-head"><span className="ich-ic"><TokensIcon /></span><span>模型 Token 占比</span></div>
+          <div className="insight-card-head"><span className="ich-ic"><TokensIcon /></span><span>Token 构成</span><span className="ich-sub">输入 / 输出 / 缓存</span></div>
           <div ref={pieRef} className="insight-chart-box" />
         </div>
       </div>
@@ -309,10 +364,7 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
               const u = s.tokenUsage!
               const rate = u.cacheHitTokens + u.cacheMissTokens > 0 ? Math.round((u.cacheHitTokens / (u.cacheHitTokens + u.cacheMissTokens)) * 100) : null
               const firstModel = Object.keys(u.byModel ?? {})[0] ?? ''
-              const { provider } = splitModelKey(firstModel)
-              const logo: VendorLogoName = (['deepseek', 'doubao', 'qwen', 'minimax', 'kimi'] as VendorLogoName[]).includes(provider as VendorLogoName)
-                ? provider as VendorLogoName
-                : provider === 'glm' ? 'zhipu' : 'custom'
+              const logo: VendorLogoName = firstModel ? logoOf(splitModelKey(firstModel).provider) : 'custom'
               return (
                 <div className="session-card" key={s.id}>
                   <div className="sc-head">
@@ -336,20 +388,24 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
       </div>
 
       <div className="insight-card">
-        <div className="insight-card-head"><span className="ich-ic"><TokensIcon /></span><span>按模型</span><span className="ich-sub">{modelRows.length} 个模型</span></div>
+        <div className="insight-card-head"><span className="ich-ic"><TokensIcon /></span><span>按模型</span><span className="ich-sub">{modelRows.length} 个模型 · 点击切换统计</span></div>
         <div className="usage-model-list">
           {modelRows.map((row) => (
-            <div className="usage-model-row" key={row.key}>
+            <button
+              type="button"
+              className={'usage-model-row' + (selectedModel === row.key ? ' on' : '')}
+              key={row.key}
+              onClick={() => { setSelectedModel(row.key); setDayFilter(null) }}
+            >
               <div className="usage-model-name">
-                <VendorLogo name={(['deepseek', 'doubao', 'qwen', 'minimax', 'kimi'] as VendorLogoName[]).includes(row.provider as VendorLogoName)
-                  ? row.provider as VendorLogoName : row.provider === 'glm' ? 'zhipu' : 'custom'} size={16} />
+                <VendorLogo name={logoOf(row.provider)} size={16} />
                 <span>{row.legacy ? <em className="legacy-badge">旧</em> : null}{row.model}</span>
                 {!row.legacy && <em className="provider-badge">{row.provider}</em>}
               </div>
               <div className="usage-model-meta">
-                {row.m.calls} 次 · 输入 {row.m.promptTokens.toLocaleString()} · 输出 {row.m.completionTokens.toLocaleString()} · 缓存 {row.rate != null ? row.rate + '%' : '—'} · 费用 {row.cost != null ? fmtUSD(row.cost) : '未计价'}
+                {row.m.calls} 次 · 输入 {row.m.promptTokens.toLocaleString()} · 输出 {row.m.completionTokens.toLocaleString()} · 缓存 {row.rate != null ? row.rate + '%' : '—'} · 平均 {row.avg != null ? fmtSec(row.avg) : '—'}
               </div>
-            </div>
+            </button>
           ))}
         </div>
       </div>

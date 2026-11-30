@@ -19,7 +19,9 @@ const emptyModel = (): ModelUsageEntry => ({
   completionTokens: 0,
   cacheHitTokens: 0,
   cacheMissTokens: 0,
-  lastAt: 0
+  lastAt: 0,
+  durationMs: 0,
+  timedCalls: 0
 })
 
 const emptyDaily = (): DailyUsage => ({
@@ -95,14 +97,16 @@ function dayKey(ts: number): string {
  * 记录一次成功的模型调用用量（usage 缺失时静默忽略）。
  *
  * provider 为可选的第 4 参数（兼容旧调用）：传入后 byModel 的 key 用
- * `provider/model` 复合格式，避免不同服务商的同名模型串账，也让费用
- * 估算能按 (provider, model) 精确查价。未传时退化为纯模型名（旧行为）。
+ * `provider/model` 复合格式，避免不同服务商的同名模型串账。
+ * durationMs 为可选的第 5 参数：累计到 byModel 对应条目，供「按模型耗时统计」使用。
+ * 旧数据缺字段时按 0 兜底，不需要迁移。
  */
 export function recordUsage(
   model: string,
   usage?: TokenUsageRaw | null,
   category: 'chat' | 'memory' = 'chat',
-  provider?: string
+  provider?: string,
+  durationMs?: number
 ): void {
   if (!usage) return
   const prompt = Math.max(0, Number(usage.prompt_tokens) || 0)
@@ -139,6 +143,7 @@ export function recordUsage(
   const providerName = (provider ?? '').trim()
   const key = providerName ? `${providerName}/${modelName}` : modelName
 
+  const ms = Math.max(0, Number(durationMs) || 0)
   const addEntry = (entry: ModelUsageEntry): void => {
     entry.calls += 1
     entry.promptTokens += prompt
@@ -146,6 +151,11 @@ export function recordUsage(
     entry.cacheHitTokens += hit
     entry.cacheMissTokens += miss
     entry.lastAt = now
+    // 旧数据缺字段时从 0 起算，不迁移存档
+    if (ms > 0) {
+      entry.durationMs = (entry.durationMs ?? 0) + ms
+      entry.timedCalls = (entry.timedCalls ?? 0) + 1
+    }
   }
 
   addEntry(stats.byModel[key] ?? (stats.byModel[key] = emptyModel()))

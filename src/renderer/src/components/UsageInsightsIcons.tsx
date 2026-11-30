@@ -33,11 +33,19 @@ export function TokensIcon({ size = 16, ...rest }: P) {
   </svg>
 }
 
-/** 费用（标签+货币点） */
-export function CostIcon({ size = 16, ...rest }: P) {
+/** 耗时（时钟） */
+export function ClockIcon({ size = 16, ...rest }: P) {
   return <svg {...base(size)} {...rest}>
-    <path d="M20 12a8 8 0 1 1-8-8v8h8z" />
-    <path d="M16 4.5V3M12 3v1.5M8 5l1 1.5M20 8h-1.5" />
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3.5 2" />
+  </svg>
+}
+
+/** 模型（芯片） */
+export function ModelIcon({ size = 16, ...rest }: P) {
+  return <svg {...base(size)} {...rest}>
+    <rect x="6" y="6" width="12" height="12" rx="2" />
+    <path d="M10 2v4M14 2v4M10 18v4M14 18v4M2 10h4M2 14h4M18 10h4M18 14h4" />
   </svg>
 }
 

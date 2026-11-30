@@ -579,6 +579,10 @@ export interface ModelUsageEntry {
   cacheHitTokens: number
   cacheMissTokens: number
   lastAt: number
+  /** 累计响应耗时（毫秒）；旧数据缺失按 0 处理 */
+  durationMs?: number
+  /** 计入耗时的调用次数（用于算平均，避免旧数据除零） */
+  timedCalls?: number
 }
 
 /** 单日用量（按本地日期 YYYY-MM-DD 分组，供每日/每周/每月/趋势聚合） */
