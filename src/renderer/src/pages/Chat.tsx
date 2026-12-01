@@ -116,10 +116,12 @@ function Chat({
     () => typeof window !== "undefined" && window.matchMedia(NARROW_QUERY).matches
   );
   const [liveCalls, setLiveCalls] = reactExports.useState([]);
-  /** 高危操作确认卡（输入框上方）：agent 请求执行危险动作，等待用户允许/拒绝 */
-  const [pendingConfirm, setPendingConfirm] = reactExports.useState(null);
-  /** agent 提问卡（输入框上方）：agent 向用户提出具体问题，等待回答 */
-  const [pendingAsk, setPendingAsk] = reactExports.useState(null);
+  /** 高危操作确认卡队列：同轮多个危险工具并行时会连发多张卡，按 id 排队避免互相覆盖 */
+  const [confirmQueue, setConfirmQueue] = reactExports.useState([]);
+  /** agent 提问卡队列：与确认卡同理，按 id 排队 */
+  const [askQueue, setAskQueue] = reactExports.useState([]);
+  const pendingConfirm = confirmQueue.length > 0 ? confirmQueue[0] : null;
+  const pendingAsk = askQueue.length > 0 ? askQueue[0] : null;
   const emptyTok = () => ({ rounds: 0, steps: 0, totalTokens: 0, cacheHitTokens: 0, cacheMissTokens: 0, lastTokensPerSec: 0, lastPromptTokens: 0, lastAt: 0, byModel: {} });
   const [tokStat, setTokStat] = reactExports.useState(null);
   const tokStatRef = reactExports.useRef(null);
@@ -439,30 +441,30 @@ function Chat({
       }
     });
   }, []);
-  // 高危确认 / agent 提问：订阅一次，用 ref 访问最新卡片，避免闭包锁死
-  const pendingConfirmRef = reactExports.useRef(null);
-  pendingConfirmRef.current = pendingConfirm;
-  const pendingAskRef = reactExports.useRef(null);
-  pendingAskRef.current = pendingAsk;
+  // 高危确认 / agent 提问：订阅一次，同轮多张卡按 id 排队，回应时精确移除
   reactExports.useEffect(() => {
-    const offConfirm = window.shorekeeper.onToolConfirm((req) => setPendingConfirm(req));
-    const offAsk = window.shorekeeper.onToolAsk((req) => setPendingAsk(req));
+    const offConfirm = window.shorekeeper.onToolConfirm((req) =>
+      setConfirmQueue((q) => q.some((x) => x.id === req.id) ? q : [...q, req])
+    );
+    const offAsk = window.shorekeeper.onToolAsk((req) =>
+      setAskQueue((q) => q.some((x) => x.id === req.id) ? q : [...q, req])
+    );
     return () => {
       offConfirm();
       offAsk();
     };
   }, []);
-  function resolveConfirm(allow) {
-    const p = pendingConfirmRef.current;
-    if (!p) return;
-    setPendingConfirm(null);
-    window.shorekeeper.toolConfirmResolve(p.id, Boolean(allow)).catch(() => void 0);
+  function resolveConfirm(allow, id) {
+    const targetId = id ?? (confirmQueue.length > 0 ? confirmQueue[0].id : null);
+    if (!targetId) return;
+    setConfirmQueue((q) => q.filter((x) => x.id !== targetId));
+    window.shorekeeper.toolConfirmResolve(targetId, Boolean(allow)).catch(() => void 0);
   }
-  function submitAsk(answer) {
-    const p = pendingAskRef.current;
-    if (!p) return;
-    setPendingAsk(null);
-    window.shorekeeper.toolAskResolve(p.id, String(answer ?? "")).catch(() => void 0);
+  function submitAsk(answer, id) {
+    const targetId = id ?? (askQueue.length > 0 ? askQueue[0].id : null);
+    if (!targetId) return;
+    setAskQueue((q) => q.filter((x) => x.id !== targetId));
+    window.shorekeeper.toolAskResolve(targetId, String(answer ?? "")).catch(() => void 0);
   }
   const didAutoScroll = reactExports.useRef(false);
   const scrollRaf = reactExports.useRef(0);
@@ -686,6 +688,10 @@ function Chat({
   function finishStream(content, reasoning, trace, stopped, errorMsg) {
     content = stripTimePrefix(content);
     reasoning = stripTimePrefix(reasoning);
+    // 流结束（含用户停止 / 出错）时清掉所有挂起的高危确认卡与提问卡，
+    // 避免界面还留着卡片、用户点了却没有任何会话在等它
+    setConfirmQueue([]);
+    setAskQueue([]);
     // 旧流收尾（重新生成前中断的流）：已由新流接管，完全丢弃
     if (staleStreamRef.current) {
       staleStreamRef.current = false;
@@ -1585,20 +1591,20 @@ function Chat({
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "composer-box", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "composer-cards", children: [
                   pendingConfirm && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tool-confirm-card", children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tool-card-title", children: "⚠ 高危操作需要确认" }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tool-card-title", children: ["⚠ 高危操作需要确认", confirmQueue.length > 1 && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tool-card-queue", children: `还有 ${confirmQueue.length - 1} 项待确认` })] }),
                     /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tool-card-summary", children: pendingConfirm.summary }),
                     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tool-card-actions", children: [
-                      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "tool-card-btn deny", onClick: () => resolveConfirm(false), children: "拒绝" }),
-                      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "tool-card-btn allow", onClick: () => resolveConfirm(true), children: "允许执行" })
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "tool-card-btn deny", onClick: () => resolveConfirm(false, pendingConfirm.id), children: "拒绝" }),
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "tool-card-btn allow", onClick: () => resolveConfirm(true, pendingConfirm.id), children: "允许执行" })
                     ] })
                   ] }),
                   pendingAsk && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tool-confirm-card ask", children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tool-card-title", children: "🤔 " + (role.name ?? "Agent") + " 想问你" }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tool-card-title", children: ["🤔 " + (role.name ?? "Agent") + " 想问你", askQueue.length > 1 && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tool-card-queue", children: `还有 ${askQueue.length - 1} 项待回答` })] }),
                     /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tool-card-summary", children: pendingAsk.question }),
-                    pendingAsk.options && pendingAsk.options.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tool-card-options", children: pendingAsk.options.map((op, i) => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "tool-card-btn opt", onClick: () => submitAsk(op), children: op }, "ask_opt_" + i)) }),
+                    pendingAsk.options && pendingAsk.options.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tool-card-options", children: pendingAsk.options.map((op, i) => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "tool-card-btn opt", onClick: () => submitAsk(op, pendingAsk.id), children: op }, "ask_opt_" + i)) }),
                     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tool-card-ask-row", children: [
-                      /* @__PURE__ */ jsxRuntimeExports.jsx("input", { className: "tool-card-input", placeholder: "输入你的回答，回车发送", onKeyDown: (e) => { if (e.key === "Enter" && e.target.value.trim()) submitAsk(e.target.value.trim()); } }),
-                      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "tool-card-btn allow", onClick: (e) => { const inputEl = e.currentTarget.parentElement.querySelector("input"); if (inputEl && inputEl.value.trim()) submitAsk(inputEl.value.trim()); }, children: "发送" })
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("input", { className: "tool-card-input", placeholder: "输入你的回答，回车发送", onKeyDown: (e) => { if (e.key === "Enter" && e.target.value.trim()) submitAsk(e.target.value.trim(), pendingAsk.id); } }),
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "tool-card-btn allow", onClick: (e) => { const inputEl = e.currentTarget.parentElement.querySelector("input"); if (inputEl && inputEl.value.trim()) submitAsk(inputEl.value.trim(), pendingAsk.id); }, children: "发送" })
                     ] })
                   ] })
                 ] }),

@@ -22,7 +22,7 @@ import { buildSystemPrompt, type AgentRoleId } from './prompts'
 import { getUsageStats, recordUsage, resetUsageStats } from './usage'
 import { ASSETS_DIR, CUSTOM_MEDIA_DIR, importMedia, listAssets, openAssetDirInShell } from './assets'
 import { approxTokens, relTimeLabel, trimHistory } from './history'
-import { needsConfirm } from './safety'
+import { needsConfirmWithArgs } from './safety'
 import { listSkillMetas, skillCatalogForMode } from './skills'
 import { renderProfileBlock, renderTaskBlock } from './facts'
 import { mimoProbe, probe, synthesize, synthesizeMiMo, ttsCacheClear, ttsCacheDeleteText, ttsCacheStats } from './tts'
@@ -102,7 +102,7 @@ import {
   reorderTasks
 } from './store'
 import { detectProvider } from './llm'
-import { buildToolCatalog, getToolCatalog, registerAllTools, toolRegistry, TOOL_PARAMS } from './tools'
+import { buildToolCatalog, getEnabledToolsForMode, getToolCatalog, registerAllTools, resolveChatTools, toolRegistry, TOOL_PARAMS } from './tools'
 import { createBackupText, inspectBackupFiles, restoreFromText } from './backup'
 import { kill as killTerminal, killAll as killAllTerminals, run as runTerminal } from './terminal'
 import { bindBrowser, unbindBrowser } from './browser-bridge'
@@ -168,7 +168,7 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   }
   
   /** 高危操作确认：向渲染层发确认卡并挂起，等用户允许/拒绝（超时 5 分钟默认拒绝） */
-  function requestToolConfirm(sender: WebContents, tool: { id: string; name: string }, args: Record<string, unknown>): Promise<boolean> {
+  function requestToolConfirm(sender: WebContents, tool: { id: string; name: string }, args: Record<string, unknown>, signal?: AbortSignal): Promise<boolean> {
     const id = `confirm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
     const req: ToolConfirmRequest = {
     id,
@@ -179,33 +179,48 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
     }
     if (!sender.isDestroyed()) sender.send(CHAT_TOOL_CONFIRM_CHANNEL, req)
     return new Promise((resolve) => {
-    toolConfirmPending.set(id, resolve)
-    setTimeout(() => {
-      const fn = toolConfirmPending.get(id)
-      if (fn) {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = (value: boolean): void => {
+      if (settled) return
+      settled = true
       toolConfirmPending.delete(id)
-      fn(false)
-      }
-    }, 5 * 60 * 1000)
+      signal?.removeEventListener('abort', onAbort)
+      if (timer) clearTimeout(timer)
+      resolve(value)
+    }
+    // 用户点「停止」：立即拒绝挂起的确认，杜绝界面显示已停但工具照常执行
+    const onAbort = (): void => finish(false)
+    if (signal?.aborted) { finish(false); return }
+    toolConfirmPending.set(id, finish)
+    signal?.addEventListener('abort', onAbort, { once: true })
+    timer = setTimeout(() => finish(false), 5 * 60 * 1000)
     })
   }
   
   /** agent 向用户提问：向渲染层发提问卡并挂起，等用户回答（超时 5 分钟返回空串） */
-  function askUser(sender: WebContents, args: Record<string, unknown>): Promise<string> {
+  function askUser(sender: WebContents, args: Record<string, unknown>, signal?: AbortSignal): Promise<string> {
     const id = `ask_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
     const question = String(args.question ?? '').trim() || '请回答下面的问题'
     const options = Array.isArray(args.options) ? (args.options as unknown[]).map(String).filter(Boolean) : []
     const req: ToolAskRequest = { id, question, options: options.length > 0 ? options : undefined }
     if (!sender.isDestroyed()) sender.send(CHAT_TOOL_ASK_CHANNEL, req)
     return new Promise((resolve) => {
-    toolAskPending.set(id, resolve)
-    setTimeout(() => {
-      const fn = toolAskPending.get(id)
-      if (fn) {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = (value: string): void => {
+      if (settled) return
+      settled = true
       toolAskPending.delete(id)
-      fn('')
-      }
-    }, 5 * 60 * 1000)
+      signal?.removeEventListener('abort', onAbort)
+      if (timer) clearTimeout(timer)
+      resolve(value)
+    }
+    const onAbort = (): void => finish('')
+    if (signal?.aborted) { finish(''); return }
+    toolAskPending.set(id, finish)
+    signal?.addEventListener('abort', onAbort, { once: true })
+    timer = setTimeout(() => finish(''), 5 * 60 * 1000)
     })
   }
   
@@ -691,21 +706,11 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   const attachBlock = ragBlock || (attachNames.length > 0 ? renderFilesFull(attachNames) : '')
   const memoryBlock = [autoBlock, attachBlock].filter(Boolean).join('\n\n')
   if (memoryBlock) console.log(`[rag] query=${lastUserText.slice(0, 60)} hits=${(memoryBlock.match(/^\d+\./gm) || []).length}`)
-  // 先算当前模式启用的工具：技能目录只在 use_skill 可调用时注入，避免「目录可见但工具不可用」
+  // 工具过滤统一走 tools.ts 的纯函数：catalog（buildToolCatalog）与真正发给模型的 tools
+  // 共用同一份判定，避免两套逻辑漂移（例如 unavailable 工具在目录里消失却仍发给模型）。
   const enabledTools = payload.mode === 'chat'
-  ? cfg.chatToolsEnabled
-  ? toolRegistry.getAllTools().filter((t) => {
-  const ov = cfg.toolModeOverrides[t.id]
-  return !t.deprecated && t.enabled && ((t.chatBuiltin && ov?.chat !== false) || ov?.chat === true)
-  })
-  : toolRegistry.getAllTools().filter((t) => !t.deprecated && t.enabled && t.chatBuiltin && cfg.toolModeOverrides[t.id]?.chat !== false)
-  : toolRegistry.getAllTools().filter((t) => {
-  if (t.deprecated || !t.enabled) return false
-  const ov = cfg.toolModeOverrides[t.id]
-  if (ov && ov[payload.mode] !== undefined) return ov[payload.mode]
-  if (t.modes.length === 0) return true
-  return t.modes.includes(payload.mode)
-  })
+  ? resolveChatTools(cfg)
+  : getEnabledToolsForMode(payload.mode, cfg.toolModeOverrides)
 
   let system = buildSystemPrompt(
   payload.mode,
@@ -784,8 +789,8 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   if (!tool) return `未知工具：${name}`
   // agent 主动向用户提问：挂起等用户回答，回答作为工具结果回传模型继续
   if (name === 'ask_user') {
-    const answer = await askUser(sender, args)
-    if (!answer) return '用户没有回答（超时或已忽略），请不要再追问同样的问题，改用已有信息继续或换一种方式。'
+    const answer = await askUser(sender, args, controller.signal)
+    if (!answer) return '用户没有回答、已忽略或对话已停止，请不要再追问同样的问题，改用已有信息继续或换一种方式。'
     return `用户回答：${answer}`
   }
   // 高危操作执行前确认：向用户展示目的，允许才执行。
@@ -793,10 +798,12 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   const cfgNow = loadConfig()
   const perm = Number(payload.permLevel ?? 1)
   // 判定逻辑在 safety.ts（纯函数），评测集与生产共用同一份
-  if (needsConfirm(tool, cfgNow.confirmDangerousTools !== false, perm)) {
-    const allowed = await requestToolConfirm(sender, tool, args)
-    if (!allowed) return `用户拒绝了该操作（${tool.name}），请立即停止该动作，并向用户说明原因或询问替代方案。`
+  if (needsConfirmWithArgs(tool, args, cfgNow.confirmDangerousTools !== false, perm)) {
+    const allowed = await requestToolConfirm(sender, tool, args, controller.signal)
+    if (!allowed) return `用户拒绝了该操作（${tool.name}）或已停止对话，请立即停止该动作，并向用户说明原因或询问替代方案。`
   }
+  // 等待确认期间用户点了停止：不再执行任何带副作用的工具
+  if (controller.signal.aborted) return '对话已停止，工具未执行。'
   return tool.execute(args, { config: cfgNow, mode })
   }
   })
@@ -1631,6 +1638,17 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   Menu.buildFromTemplate([
   { label: `显示${agentRoleName(loadConfig().agentRole)}`, click: () => showMainWindow() },
   { type: 'separator' },
+  {
+  label: '重新启动',
+  click: () => {
+  // 标记为退出中：否则 window 的 close 事件会被「关闭确认 / 最小化托盘」拦截，导致退不出去
+  quitting = true
+  // 不传 args 时 Electron 自动沿用当前 argv，开发态的 dev server URL 与打包态的 exe 路径都能正确拉起
+  // 单实例锁会在旧进程退出后释放，新实例随后获得锁并正常启动
+  app.relaunch()
+  app.quit()
+  }
+  },
   {
   label: '退出',
   click: () => {

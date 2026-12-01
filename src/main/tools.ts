@@ -9,7 +9,7 @@ import { deleteTask, listSessions, listTasks, patchTask, saveTask } from './stor
 import { listMemory } from './memory'
 import { listDocuments } from './rag'
 import { getUsageStats } from './usage'
-import { isDangerousShellCommand } from './safety'
+import { isDangerousShellCommand, looksLocal, LOCAL_BLOCK_MSG } from './safety'
 import { loadSkillBody } from './skills'
 // 内置浏览器的 Agent 工具（规格 5 · 八）：操作的是右侧面板里那个 <webview> 实例
 import { BROWSER_TOOLS, BROWSER_TOOL_PARAMS } from './browser-tools'
@@ -168,29 +168,11 @@ async function fetchText(url: string, timeoutSec = 20, retries = 1): Promise<str
 const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'])
 const HTTP_MAX_BODY = 20_000
 
-function looksLocal(url: string): boolean {
-  try {
-    const u = new URL(url)
-    const host = u.hostname.toLowerCase()
-    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '0.0.0.0') return true
-    // 私有网段与链路本地
-    if (/^10\./.test(host)) return true
-    if (/^192\.168\./.test(host)) return true
-    if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true
-    if (/^169\.254\./.test(host)) return true
-    return false
-  } catch {
-    return false
-  }
-}
-
 async function httpRequest(args: Record<string, unknown>): Promise<string> {
   const url = String(args.url ?? '').trim()
   if (!/^https?:\/\//i.test(url)) return '请提供以 http:// 或 https:// 开头的完整地址。'
 
-  if (looksLocal(url)) {
-    return '出于安全考虑，这个工具不会请求本机或内网地址（localhost / 127.0.0.1 / 私有网段）。如果你确实要调试本地服务，请直接在终端里用 curl。'
-  }
+  if (looksLocal(url)) return LOCAL_BLOCK_MSG
 
   const method = String(args.method ?? 'GET').toUpperCase()
   if (!HTTP_METHODS.has(method)) {
@@ -314,17 +296,20 @@ function readLedger(): Ledger {
 const SHELL_TIMEOUT_MS = 15_000
 const SHELL_MAX_BUFFER = 2 * 1024 * 1024
 
-async function runCommand(command: string, cwd?: string): Promise<string> {
-  if (isDangerousShellCommand(command)) {
-    return '[安全拦截] 该命令被判定为危险操作（格式化/删除系统盘/关机重启），已拒绝执行。'
-  }
+/**
+ * 执行外部程序：参数以 argv 数组传递，不经过 shell 字符串拼接。
+ * 这是防命令注入的关键——即使参数里带 `&` `;` `"` 也只会被当成普通参数。
+ */
+function runArgv(command: string, argv: string[], cwd?: string): Promise<string> {
   return new Promise((resolve) => {
     const isWin = process.platform === 'win32'
     let child: ReturnType<typeof spawn>
     try {
-      child = isWin
-        ? spawn('cmd.exe', ['/c', command], { cwd: cwd || undefined, windowsHide: true })
-        : spawn(process.env.SHELL || '/bin/sh', ['-c', command], { cwd: cwd || undefined, detached: true })
+      child = spawn(command, argv, {
+        cwd: cwd || undefined,
+        windowsHide: true,
+        ...(isWin ? {} : { detached: true })
+      })
     } catch (e) {
       resolve(`执行失败：${(e as Error).message}`)
       return
@@ -397,6 +382,17 @@ async function runCommand(command: string, cwd?: string): Promise<string> {
   })
 }
 
+/** run_shell 专用：命令本身来自模型，先过危险拦截，再交给 shell 执行 */
+async function runCommand(command: string, cwd?: string): Promise<string> {
+  if (isDangerousShellCommand(command)) {
+    return '[安全拦截] 该命令被判定为危险操作（格式化/删除系统盘/关机重启），已拒绝执行。'
+  }
+  const isWin = process.platform === 'win32'
+  return isWin
+    ? runArgv('cmd.exe', ['/c', command], cwd)
+    : runArgv(process.env.SHELL || '/bin/sh', ['-c', command], cwd)
+}
+
 function notImplemented(name: string): (args: Record<string, unknown>, ctx?: ToolExecContext) => Promise<string> {
   return async () =>
     `[未接入] “${name}”是 Shorekeeper 专属后端能力，守岸人目前未接入对应服务。开关体系、模式声明与元数据已完整复刻；接入后端后此工具即可被守岸人调用。`
@@ -448,6 +444,7 @@ const BUILTIN_CORE: ToolDefinition[] = [
     execute: async (args) => {
       const url = String(args.url ?? '').trim()
       if (!/^https?:\/\//i.test(url)) return '请提供以 http:// 或 https:// 开头的完整网址。'
+      if (looksLocal(url)) return LOCAL_BLOCK_MSG
       try {
         const text = await fetchText(url, 25)
         const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(text)?.[1]?.trim() ?? ''
@@ -493,6 +490,7 @@ const BUILTIN_CORE: ToolDefinition[] = [
       const url = String(args.url ?? '').trim()
       const path = String(args.path ?? '').trim()
       if (!/^https?:\/\//i.test(url)) return '请提供合法的下载地址。'
+      if (looksLocal(url)) return LOCAL_BLOCK_MSG
       if (!path) return '请提供保存路径（path）。'
       try {
         const ctrl = new AbortController()
@@ -1019,14 +1017,31 @@ const FILE_TOOLS: ToolDefinition[] = [
 ]
 
 const GIT_TOOLS: Array<Omit<ToolDefinition, 'enabled'>> = [
-  { id: 'git_status', name: 'Git 状态', description: '读取当前工作区的 Git 分支、变更和同步状态。', modes: ['work'], effectKind: 'read', risk: 'fs-read', verificationPolicy: 'none', execute: async (a, c) => runGit('git status -sb', a, c) },
-  { id: 'git_init', name: 'Git 初始化', description: '在当前目录初始化 Git 仓库。', modes: ['work'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'none', execute: async (a, c) => runGit('git init', a, c) },
-  { id: 'git_commit', name: 'Git 提交', description: '把暂存区提交为一次 commit。参数：message。', modes: ['work'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'artifact', execute: async (a, c) => runGit(`git commit -m "${String(a.message ?? '').replace(/"/g, '\\"').slice(0, 120)}"`, a, c) },
-  { id: 'git_switch_branch', name: 'Git 切换分支', description: '创建并切换分支，或直接切换已有分支。参数：branch。', modes: ['work'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'none', execute: async (a, c) => runGit(`git switch ${String(a.branch ?? '')}`, a, c) },
-  { id: 'git_push', name: 'Git 推送', description: '推送当前分支到远程仓库。', modes: ['work'], effectKind: 'external_side_effect', risk: 'network', verificationPolicy: 'bypass', execute: async (a, c) => runGit('git push', a, c) },
-  { id: 'git_revert', name: 'Git 还原', description: '还原指定提交的改动。参数：commit。', modes: ['work'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'artifact', execute: async (a, c) => runGit(`git revert ${String(a.commit ?? '')} --no-edit`, a, c) },
-  { id: 'git_diff', name: 'Git 差异', description: '显示当前工作区与暂存区的差异。', modes: ['work'], effectKind: 'read', risk: 'fs-read', verificationPolicy: 'none', execute: async (a, c) => runGit('git diff --stat && git diff | head -200', a, c) },
-  { id: 'git_log', name: 'Git 日志', description: '显示最近的提交历史。参数：count（默认 20）。', modes: ['work'], effectKind: 'read', risk: 'fs-read', verificationPolicy: 'none', execute: async (a, c) => runGit(`git log --oneline -${Math.max(1, Math.min(50, Number(a.count) || 20))}`, a, c) }
+  { id: 'git_status', name: 'Git 状态', description: '读取当前工作区的 Git 分支、变更和同步状态。', modes: ['work'], effectKind: 'read', risk: 'fs-read', verificationPolicy: 'none', execute: async (a, c) => runGit(['status', '-sb'], a, c) },
+  { id: 'git_init', name: 'Git 初始化', description: '在当前目录初始化 Git 仓库。', modes: ['work'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'none', execute: async (a, c) => runGit(['init'], a, c) },
+  { id: 'git_commit', name: 'Git 提交', description: '把暂存区提交为一次 commit。参数：message。', modes: ['work'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'artifact', execute: async (a, c) => runGit(['commit', '-m', String(a.message ?? '').slice(0, 120)], a, c) },
+  { id: 'git_switch_branch', name: 'Git 切换分支', description: '创建并切换分支，或直接切换已有分支。参数：branch。', modes: ['work'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'none', execute: async (a, c) => {
+    const branch = String(a.branch ?? '').trim()
+    // 分支名只允许 Git 合法字符；以 - 开头会被 git 当成选项（如 -c 建分支），这里显式封掉
+    if (!branch || !/^[A-Za-z0-9._\/-]+$/.test(branch) || branch.startsWith('-')) {
+      return '分支名不合法：只允许字母、数字、点、下划线、斜杠和连字符，且不能以 - 开头。'
+    }
+    return runGit(['switch', branch], a, c)
+  } },
+  { id: 'git_push', name: 'Git 推送', description: '推送当前分支到远程仓库。', modes: ['work'], effectKind: 'external_side_effect', risk: 'network', verificationPolicy: 'bypass', execute: async (a, c) => runGit(['push'], a, c) },
+  { id: 'git_revert', name: 'Git 还原', description: '还原指定提交的改动。参数：commit。', modes: ['work'], effectKind: 'mutation', risk: 'fs-write', verificationPolicy: 'artifact', execute: async (a, c) => {
+    const commit = String(a.commit ?? '').trim()
+    if (!commit || !/^[A-Za-z0-9._~^@\/-]+$/.test(commit) || commit.startsWith('-')) {
+      return 'commit 参数不合法：只允许提交哈希或 HEAD~N 之类的引用。'
+    }
+    return runGit(['revert', commit, '--no-edit'], a, c)
+  } },
+  { id: 'git_diff', name: 'Git 差异', description: '显示当前工作区与暂存区的差异。', modes: ['work'], effectKind: 'read', risk: 'fs-read', verificationPolicy: 'none', execute: async (a, c) => {
+    const stat = await runGit(['diff', '--stat'], a, c)
+    const full = await runGit(['diff'], a, c)
+    return `${stat}\n\n${full.split('\n').slice(0, 200).join('\n')}`
+  } },
+  { id: 'git_log', name: 'Git 日志', description: '显示最近的提交历史。参数：count（默认 20）。', modes: ['work'], effectKind: 'read', risk: 'fs-read', verificationPolicy: 'none', execute: async (a, c) => runGit(['log', '--oneline', `-${Math.max(1, Math.min(50, Number(a.count) || 20))}`], a, c) }
 ]
 
 // ------------------------------------------------------------
@@ -1345,10 +1360,11 @@ const SYSTEM_TOOLS: ToolDefinition[] = [
   }
 ]
 
-async function runGit(cmd: string, args: Record<string, unknown>, ctx?: ToolExecContext): Promise<string> {
+/** Git 工具统一走 argv 数组：参数不经 shell，杜绝 `&` / `;` / 引号注入 */
+async function runGit(argv: string[], args: Record<string, unknown>, ctx?: ToolExecContext): Promise<string> {
   const cwd = String(args.cwd ?? '')
   if (!cwd || !existsSync(cwd)) return '请提供 Git 仓库目录（cwd 参数）。'
-  return runCommand(cmd, cwd)
+  return runArgv('git', argv, cwd)
 }
 
 export function registerAllTools(): void {

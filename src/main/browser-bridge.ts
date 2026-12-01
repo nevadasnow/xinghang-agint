@@ -44,6 +44,20 @@ export function normalizeHttpUrl(raw: string): string | null {
 /** 过期引用的可读错误（规格 8.1 要求「可读错误」而不是崩溃） */
 export const STALE_REF_MESSAGE = '元素引用已过期，请重新调用 browser_snapshot'
 
+/** 浏览器操作的硬超时：被控页面 JS 死循环 / 导航卡住时不能让整轮对话永久挂起 */
+const BROWSER_OP_TIMEOUT_MS = 15_000
+
+/** 给 Promise 加超时；超时后 reject，由调用方转成可读错误返回给模型 */
+function withBrowserTimeout<T>(promise: Promise<T>, what: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${what}超时（${BROWSER_OP_TIMEOUT_MS / 1000} 秒）`)), BROWSER_OP_TIMEOUT_MS)
+    promise.then(
+      (v) => { clearTimeout(timer); resolve(v) },
+      (e) => { clearTimeout(timer); reject(e) }
+    )
+  })
+}
+
 const NO_WEBVIEW_MESSAGE =
   '没有可操作的内置浏览器实例：已尝试自动打开右侧「浏览器」面板但未就绪。请确认窗口在前台、未被最小化，再让 Agent 重试 browser_open；或手动打开右侧「浏览器」tab 后访问任意网址。'
 
@@ -337,7 +351,7 @@ export async function agentSnapshot(): Promise<
   const wc = getActiveBrowser()
   if (!wc) return { ok: false, error: NEED_OPEN_MESSAGE }
   try {
-    const s = (await wc.executeJavaScript(SNAPSHOT_SCRIPT, true)) as PageSnapshot
+    const s = (await withBrowserTimeout(wc.executeJavaScript(SNAPSHOT_SCRIPT, true), '读取页面结构')) as PageSnapshot
     if (!s || typeof s !== 'object') return { ok: false, error: '页面结构读取失败（返回为空）' }
     emitActivity('snapshot', `${s.elements?.length ?? 0} 个可交互元素`)
     return { ok: true, snapshot: s }
@@ -354,7 +368,7 @@ export async function agentClick(
   const i = Math.floor(Number(index))
   if (!Number.isFinite(i) || i < 1) return { ok: false, error: 'index 必须是 browser_snapshot 返回的 ≥1 的整数' }
   try {
-    const r = (await wc.executeJavaScript(CLICK_SCRIPT(i), true)) as
+    const r = (await withBrowserTimeout(wc.executeJavaScript(CLICK_SCRIPT(i), true), '点击元素')) as
       | { ok: true; tag: string }
       | { ok: false; stale?: boolean; error?: string }
     if (r.ok) {
@@ -379,7 +393,7 @@ export async function agentFill(
   if (!Number.isFinite(i) || i < 1) return { ok: false, error: 'index 必须是 browser_snapshot 返回的 ≥1 的整数' }
   if (typeof value !== 'string') return { ok: false, error: 'value 必须是字符串' }
   try {
-    const r = (await wc.executeJavaScript(FILL_SCRIPT(i, value, submit === true), true)) as
+    const r = (await withBrowserTimeout(wc.executeJavaScript(FILL_SCRIPT(i, value, submit === true), true), '填写表单')) as
       | { ok: true; submitted: boolean }
       | { ok: false; stale?: boolean; error?: string }
     if (r.ok) {
@@ -404,7 +418,7 @@ export async function agentCapture(): Promise<
   const wc = getActiveBrowser()
   if (!wc) return { ok: false, error: NEED_OPEN_MESSAGE }
   try {
-    const image = await wc.capturePage()
+    const image = await withBrowserTimeout(wc.capturePage(), '页面截图')
     if (!image || image.isEmpty()) return { ok: false, error: '截图失败：页面还没有可捕获的内容' }
     emitActivity('screenshot', pageInfo(wc).url)
     return { ok: true, image, ...pageInfo(wc) }

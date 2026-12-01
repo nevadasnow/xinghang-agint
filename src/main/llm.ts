@@ -49,9 +49,73 @@ export interface ChatCompletionResult {
 
 interface ToolCall {
   id?: string
+  /** OpenAI 兼容接口要求 assistant 回传的 tool_calls 每项带 type: 'function'；缺了会被严格服务端以 422 拒绝 */
+  type?: string
   /** 流式分片的槽位序号（SSE delta.tool_calls 每项自带 index，用于按位拼接 arguments） */
   index?: number
   function?: { name?: string; arguments?: string }
+}
+
+/**
+ * 发送前补齐 assistant 历史消息里 tool_calls 的 type 字段。
+ * 旧会话存档、以及早期流式拼接漏掉 type 的消息都会命中这里；
+ * 不补的话 DashScope 等服务端反序列化整个请求体时会报 messages[n]: missing field `type`。
+ */
+function normalizeToolCallTypes(msgs: ChatMessage[]): ChatMessage[] {
+  return msgs.map((m) => {
+    if (m.role !== 'assistant') return m
+    const calls = (m as { tool_calls?: unknown }).tool_calls
+    if (!Array.isArray(calls)) return m
+    return {
+      ...m,
+      tool_calls: calls.map((c) => {
+        if (!c || typeof c !== 'object') return c
+        const tc = c as Record<string, unknown>
+        return tc.type === undefined ? { ...tc, type: 'function' } : c
+      })
+    }
+  })
+}
+
+type ToolCallSlot = { id?: string; type?: string; name?: string; args: string }
+
+/**
+ * 解析模型给出的工具参数。失败时不再静默当成空对象——那会让工具用默认值执行，
+ * 把参数错误变成难以察觉的错误副作用（如金额 0 被兜底成 1）。
+ */
+function parseToolArguments(raw: string): { args: Record<string, unknown>; error?: string } {
+  if (!raw || !raw.trim()) return { args: {} }
+  try {
+    const value = JSON.parse(raw)
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return { args: {}, error: `工具参数必须是 JSON 对象，收到的是 ${Array.isArray(value) ? '数组' : typeof value}。` }
+    }
+    return { args: value as Record<string, unknown> }
+  } catch (e) {
+    return { args: {}, error: `工具参数不是合法 JSON：${(e as Error).message}` }
+  }
+}
+
+/** 统一从流式槽位生成 tool_calls：补 type，丢弃无 name 的残缺槽位（避免悬空调用导致 400） */
+function collectToolCalls(slots: Record<number, ToolCallSlot>): ToolCall[] {
+  return Object.values(slots)
+    .filter((s) => Boolean(s.name))
+    .map((s) => ({
+      id: s.id,
+      type: s.type ?? 'function',
+      function: { name: s.name, arguments: s.args }
+    }))
+}
+
+/**
+ * 流式分片槽位序号：有 index 用 index，没有则按到达顺序占用下一个空槽。
+ * 之前一律 `?? 0`，不带 index 的 provider 多调用会互相覆盖、静默少执行工具。
+ */
+function slotIndex(slots: Record<number, ToolCallSlot>, raw: number | undefined): number {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) return raw
+  let i = 0
+  while (slots[i]) i++
+  return i
 }
 
 export function detectProvider(cfg: LlmConfig): string {
@@ -220,7 +284,7 @@ export async function chatCompletion(
     } else if (!useTools) {
       sys += `\n\n（注意：本次请求未启用工具调用。请不要输出 <tool_call>、tool_calls 或任何 JSON 工具调用格式，直接以文字回答。）`
     }
-    return [{ role: 'system', content: sys }, ...rest]
+    return [{ role: 'system', content: sys }, ...normalizeToolCallTypes(rest)]
   }
 
   for (let round = 0; round <= maxToolRounds; round++) {
@@ -249,26 +313,21 @@ export async function chatCompletion(
       return { content, toolCalls: trace, usage: usageAcc }
     }
 
-    // 把 assistant 的 tool_calls 原样放回对话，再补 tool 结果
+    // 与流式路径一致：只写实际执行的调用，保证 assistant.tool_calls 与 tool 消息严格配对
     working.push({
       role: 'assistant',
       content: resp.content ?? '',
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ...(resp.toolCalls ? { tool_calls: resp.toolCalls } : {})
+      ...(calls.length > 0 ? { tool_calls: calls } : {})
     } as ChatMessage)
 
     // 先解析本轮所有调用（保持模型返回的原始顺序）
-    const parsed = calls.map((call) => {
+    const parsed = calls.map((call, callIdx) => {
       const name = call.function?.name ?? ''
-      const callId = call.id ?? `call_${round}_${name}`
+      // 加序号：provider 不带 id 时同名工具并行会拿到相同 fallback id，tool 消息无法对齐
+      const callId = call.id ?? `call_${round}_${callIdx}_${name}`
       const rawArgs = call.function?.arguments ?? ''
-      let callArgs: Record<string, unknown> = {}
-      try {
-        callArgs = rawArgs ? JSON.parse(rawArgs) : {}
-      } catch {
-        callArgs = {}
-      }
-      return { name, callId, rawArgs, callArgs, label: options?.toolLabel?.(name) }
+      const parsedArgs = parseToolArguments(rawArgs)
+      return { name, callId, rawArgs, callArgs: parsedArgs.args, argError: parsedArgs.error, label: options?.toolLabel?.(name) }
     })
 
     // 通知渲染层：全部即将执行
@@ -286,7 +345,13 @@ export async function chatCompletion(
       let result: string
       let state: 'done' | 'failed' = 'done'
       try {
-        result = await options!.toolExecutor!(p.name, p.callArgs, mode)
+        // 参数 JSON 非法时不执行工具，避免用空参数产生错误副作用；把错误回给模型让它修正
+        if (p.argError) {
+          state = 'failed'
+          result = `工具参数错误：${p.argError} 请根据工具的参数定义重新调用。`
+        } else {
+          result = await options!.toolExecutor!(p.name, p.callArgs, mode)
+        }
       } catch (e) {
         result = `工具执行失败：${(e as Error).message}`
         state = 'failed'
@@ -316,7 +381,8 @@ export async function chatCompletion(
 
       working.push({
         role: 'tool',
-        content: o.result,
+        // 与 UI 留痕一致使用截断版：单个工具超长输出不该把上下文顶爆（触发 400）或让成本暴涨
+        content: o.clipped,
         tool_call_id: o.p.callId
       } as unknown as ChatMessage)
     }
@@ -380,7 +446,7 @@ export async function chatCompletionStream(
     } else if (!useTools) {
       sys += `\n\n（注意：本次请求未启用工具调用。请不要输出 <tool_call>、tool_calls 或任何 JSON 工具调用格式，直接以文字回答。）`
     }
-    return [{ role: 'system', content: sys }, ...rest]
+    return [{ role: 'system', content: sys }, ...normalizeToolCallTypes(rest)]
   }
 
   /**
@@ -409,7 +475,7 @@ export async function chatCompletionStream(
       let content = ''
       let reasoning = ''
       let usage: TokenUsageRaw | undefined
-      const toolSlots: Record<number, { id?: string; name?: string; args: string }> = {}
+      const toolSlots: Record<number, { id?: string; type?: string; name?: string; args: string }> = {}
 
       try {
         const body: Record<string, unknown> = {
@@ -491,29 +557,24 @@ export async function chatCompletionStream(
             }
             if (Array.isArray(delta.tool_calls)) {
               for (const tc of delta.tool_calls) {
-                const idx = tc.index ?? 0
+                const idx = slotIndex(toolSlots, tc.index)
                 const slot = toolSlots[idx] ?? (toolSlots[idx] = { args: '' })
                 if (tc.id) slot.id = tc.id
+                if (tc.type) slot.type = tc.type
                 if (tc.function?.name) slot.name = tc.function.name
                 if (tc.function?.arguments) slot.args += tc.function.arguments
               }
             }
           }
         }
-        const toolCalls: ToolCall[] = Object.values(toolSlots).map((s) => ({
-          id: s.id,
-          function: { name: s.name, arguments: s.args }
-        }))
+        const toolCalls = collectToolCalls(toolSlots)
         return { content, reasoning, toolCalls, stopped: false, usage }
       } catch (e) {
         lastError = e instanceof Error ? e : new Error(String(e))
         const aborted = controller.signal.aborted || Boolean(externalSignal?.aborted)
         // 被外部信号（用户停止）或超时中止：把半成品交还上层，不再重试
         if (aborted) {
-          const toolCalls: ToolCall[] = Object.values(toolSlots).map((s) => ({
-            id: s.id,
-            function: { name: s.name, arguments: s.args }
-          }))
+          const toolCalls = collectToolCalls(toolSlots)
           return { content, reasoning, toolCalls, stopped: true, usage }
         }
         if (attempt < maxRetries && allowRetry && lastError.message.includes('fetch failed')) {
@@ -584,25 +645,23 @@ export async function chatCompletionStream(
       return { content, reasoning: lastReasoning || undefined, toolCalls: trace, stopped: false }
     }
 
-    // 把 assistant 的 tool_calls 原样放回对话，再补 tool 结果
+    // 只把「实际执行了」的调用写回 assistant 消息。
+    // 之前写未过滤的 resp.toolCalls：若某个槽位缺 function.name，会出现没有对应 tool 结果的悬空调用，
+    // 严格服务端（DashScope 类）会回 400/422。calls 与下面的 tool 消息严格一一对应。
     working.push({
       role: 'assistant',
       content: resp.content,
-      ...(resp.toolCalls ? { tool_calls: resp.toolCalls } : {})
+      ...(calls.length > 0 ? { tool_calls: calls } : {})
     } as ChatMessage)
 
     // 先解析本轮所有调用（保持模型返回的原始顺序）
-    const parsed = calls.map((call) => {
+    const parsed = calls.map((call, callIdx) => {
       const name = call.function?.name ?? ''
-      const callId = call.id ?? `call_${round}_${name}`
+      // 加序号：provider 不带 id 时同名工具并行会拿到相同 fallback id，tool 消息无法对齐
+      const callId = call.id ?? `call_${round}_${callIdx}_${name}`
       const rawArgs = call.function?.arguments ?? ''
-      let callArgs: Record<string, unknown> = {}
-      try {
-        callArgs = rawArgs ? JSON.parse(rawArgs) : {}
-      } catch {
-        callArgs = {}
-      }
-      return { name, callId, rawArgs, callArgs, label: options?.toolLabel?.(name) }
+      const parsedArgs = parseToolArguments(rawArgs)
+      return { name, callId, rawArgs, callArgs: parsedArgs.args, argError: parsedArgs.error, label: options?.toolLabel?.(name) }
     })
 
     // 通知渲染层：全部即将执行
@@ -620,7 +679,13 @@ export async function chatCompletionStream(
       let result: string
       let state: 'done' | 'failed' = 'done'
       try {
-        result = await options!.toolExecutor!(p.name, p.callArgs, mode)
+        // 参数 JSON 非法时不执行工具，避免用空参数产生错误副作用；把错误回给模型让它修正
+        if (p.argError) {
+          state = 'failed'
+          result = `工具参数错误：${p.argError} 请根据工具的参数定义重新调用。`
+        } else {
+          result = await options!.toolExecutor!(p.name, p.callArgs, mode)
+        }
       } catch (e) {
         result = `工具执行失败：${(e as Error).message}`
         state = 'failed'
@@ -650,7 +715,8 @@ export async function chatCompletionStream(
 
       working.push({
         role: 'tool',
-        content: o.result,
+        // 与 UI 留痕一致使用截断版：单个工具超长输出不该把上下文顶爆（触发 400）或让成本暴涨
+        content: o.clipped,
         tool_call_id: o.p.callId
       } as unknown as ChatMessage)
     }
