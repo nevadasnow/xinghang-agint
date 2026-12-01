@@ -130,6 +130,26 @@ export function TrashIcon(props: IconProps) {
   )
 }
 
+/** 服务器：服务商预设 */
+export function ServerIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="3" y="4" width="18" height="7" rx="2" />
+      <rect x="3" y="13" width="18" height="7" rx="2" />
+      <path d="M7 7.5h.01M7 16.5h.01" />
+    </svg>
+  )
+}
+
+/** 漏斗：筛选模型列表 */
+export function FilterIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 5h16l-6.2 7.3V19l-3.6 2v-8.7L4 5z" />
+    </svg>
+  )
+}
+
 /** 文档：配置名称 / 档案 */
 export function DocIcon(props: IconProps) {
   return (

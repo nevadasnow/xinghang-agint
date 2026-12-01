@@ -6,11 +6,13 @@ import ToolSettingsModal from './ToolSettingsModal'
 import SettingsNavIcon from './SettingsNavIcon'
 import {
   EyeIcon, EyeOffIcon, EditIcon, PlugIcon, RefreshIcon, CheckIcon,
-  AlertIcon, StarIcon, SlidersIcon, ChevronIcon, TrashIcon, DocIcon
+  AlertIcon, StarIcon, SlidersIcon, ChevronIcon, TrashIcon, DocIcon,
+  ServerIcon, FilterIcon
 } from './ModelSettingsIcons'
 import VendorLogo, { type VendorLogoName } from './VendorLogo'
 import UsageInsights from './UsageInsights'
 import BackupSettingsTab from './BackupSettingsTab'
+import { PaletteIcon, ChatIcon, PlayIcon, ImageIcon } from './SettingsCardIcons'
 import AvatarCropModal from './AvatarCropModal'
 import AssetPickerModal from './AssetPickerModal'
 import VoiceSettingsTab, { type VoiceSettingsTabHandle } from './VoiceSettingsTab'
@@ -48,6 +50,33 @@ interface Props {
   current: ConfigInfo | null
   onClose: () => void
   onSaved: (info: ConfigInfo) => void
+}
+
+/** 常规设置的可折叠分区卡头：图标徽章 + 标题副标题 + chevron */
+function GenFoldHead({
+  icon: Icon, title, sub, on, onToggle
+}: {
+  icon: React.ComponentType<React.SVGProps<SVGSVGElement>>
+  title: string
+  sub: string
+  on: boolean
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className="gen-card-head gen-head-toggle"
+      aria-expanded={on}
+      onClick={onToggle}
+    >
+      <span className="gen-card-ic"><Icon /></span>
+      <div className="gen-card-heading">
+        <span className="gen-card-title">{title}</span>
+        <span className="gen-card-sub">{sub}</span>
+      </div>
+      <ChevronIcon className="gen-chev" />
+    </button>
+  )
 }
 
 import {
@@ -104,6 +133,20 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   const [scAccel, setScAccel] = useState(() => current?.globalShortcut ?? 'CommandOrControl+Shift+S')
   /** 全局快捷键是否真的注册上了（被别的程序占用时会失败，需要如实告知） */
   const [scRegistered, setScRegistered] = useState<boolean | null>(null)
+  /* ---------- 常规设置：分区收纳（默认收起低频项，状态仅本次打开内保留） ---------- */
+  const GEN_SECTIONS = ['close', 'startup', 'memory', 'interval', 'model', 'danger'] as const
+  type GenSectionId = typeof GEN_SECTIONS[number]
+  const [genOpen, setGenOpen] = useState<Record<GenSectionId, boolean>>({
+    close: true, startup: true, memory: true, interval: true, model: false, danger: false
+  })
+  const genAllOpen = GEN_SECTIONS.every((id) => genOpen[id])
+  function toggleGen(id: GenSectionId): void {
+    setGenOpen((s) => ({ ...s, [id]: !s[id] }))
+  }
+  function toggleAllGen(): void {
+    const next = !genAllOpen
+    setGenOpen(Object.fromEntries(GEN_SECTIONS.map((id) => [id, next])) as Record<GenSectionId, boolean>)
+  }
   /* ---------- P1 记忆自动积累 ---------- */
   const [memoryAuto, setMemoryAuto] = useState(() => current?.memoryAutoEnabled !== false)
   const [memoryInterval, setMemoryInterval] = useState(() => current?.memoryJudgeInterval === 12 || current?.memoryJudgeInterval === 24 ? current.memoryJudgeInterval : 6)
@@ -727,16 +770,23 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
           <div className="settings-body">
             {tab === 'general' && (
               <>
+                <div className="settings-section-title gen-section-bar">
+                  <span>常规设置</span>
+                  <button type="button" className="gen-fold-all" onClick={toggleAllGen}>
+                    {genAllOpen ? '全部收起' : '全部展开'}
+                  </button>
+                </div>
+
                 {/* 关闭按钮行为 */}
-                <div className="gen-card">
-                  <div className="gen-card-head">
-                    <span className="gen-card-ic"><PowerIcon /></span>
-                    <div className="gen-card-heading">
-                      <span className="gen-card-title">关闭按钮行为</span>
-                      <span className="gen-card-sub">点击窗口右上角关闭键时，按下面的选择执行</span>
-                    </div>
-                  </div>
-                  <div className="gen-card-body">
+                <div className="gen-card gen-fold-card">
+                  <GenFoldHead
+                    icon={PowerIcon}
+                    title="关闭按钮行为"
+                    sub="点击窗口右上角关闭键时，按下面的选择执行"
+                    on={genOpen.close}
+                    onToggle={() => toggleGen('close')}
+                  />
+                  {genOpen.close && <div className="gen-card-body">
                     <div className="gen-choice-list">
                       {(
                         [
@@ -796,19 +846,19 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                         <span className="switch-knob" aria-hidden="true" />
                       </span>
                     </button>
-                  </div>
+                  </div>}
                 </div>
 
                 {/* 启动 */}
-                <div className="gen-card">
-                  <div className="gen-card-head">
-                    <span className="gen-card-ic"><AutoStartIcon /></span>
-                    <div className="gen-card-heading">
-                      <span className="gen-card-title">启动</span>
-                      <span className="gen-card-sub">控制应用随系统启动的行为</span>
-                    </div>
-                  </div>
-                  <div className="gen-card-body">
+                <div className="gen-card gen-fold-card">
+                  <GenFoldHead
+                    icon={AutoStartIcon}
+                    title="启动"
+                    sub="控制应用随系统启动的行为"
+                    on={genOpen.startup}
+                    onToggle={() => toggleGen('startup')}
+                  />
+                  {genOpen.startup && <div className="gen-card-body">
                     <button
                       type="button"
                       className="gen-switch-row"
@@ -825,19 +875,19 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                         <span className="switch-knob" aria-hidden="true" />
                       </span>
                     </button>
-                  </div>
+                  </div>}
                 </div>
 
                 {/* 记忆自动积累 */}
-                <div className="gen-card">
-                  <div className="gen-card-head">
-                    <span className="gen-card-ic"><BrainIcon /></span>
-                    <div className="gen-card-heading">
-                      <span className="gen-card-title">记忆自动积累</span>
-                      <span className="gen-card-sub">对话中自动沉淀画像、近况与记忆片段，全局共享</span>
-                    </div>
-                  </div>
-                  <div className="gen-card-body">
+                <div className="gen-card gen-fold-card">
+                  <GenFoldHead
+                    icon={BrainIcon}
+                    title="记忆自动积累"
+                    sub="对话中自动沉淀画像、近况与记忆片段，全局共享"
+                    on={genOpen.memory}
+                    onToggle={() => toggleGen('memory')}
+                  />
+                  {genOpen.memory && <div className="gen-card-body">
                     <button
                       type="button"
                       className="gen-switch-row"
@@ -854,19 +904,19 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                         <span className="switch-knob" aria-hidden="true" />
                       </span>
                     </button>
-                  </div>
+                  </div>}
                 </div>
 
                 {/* 提取频率 */}
-                <div className="gen-card">
-                  <div className="gen-card-head">
-                    <span className="gen-card-ic"><GaugeIcon /></span>
-                    <div className="gen-card-heading">
-                      <span className="gen-card-title">提取频率</span>
-                      <span className="gen-card-sub">多久回顾一次对话并沉淀记忆，越高越省 token</span>
-                    </div>
-                  </div>
-                  <div className="gen-card-body">
+                <div className="gen-card gen-fold-card">
+                  <GenFoldHead
+                    icon={GaugeIcon}
+                    title="提取频率"
+                    sub="多久回顾一次对话并沉淀记忆，越高越省 token"
+                    on={genOpen.interval}
+                    onToggle={() => toggleGen('interval')}
+                  />
+                  {genOpen.interval && <div className="gen-card-body">
                     <div className="gen-choice-list">
                       {(
                         [
@@ -891,19 +941,19 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                         </button>
                       ))}
                     </div>
-                  </div>
+                  </div>}
                 </div>
 
-                {/* 记忆模型 */}
-                <div className="gen-card">
-                  <div className="gen-card-head">
-                    <span className="gen-card-ic"><ChipIcon /></span>
-                    <div className="gen-card-heading">
-                      <span className="gen-card-title">记忆模型</span>
-                      <span className="gen-card-sub">留空跟随聊天模型；填写三项即用独立模型做提取/仲裁/压缩</span>
-                    </div>
-                  </div>
-                  <div className="gen-card-body">
+                {/* 记忆模型（低频，默认收起） */}
+                <div className="gen-card gen-fold-card">
+                  <GenFoldHead
+                    icon={ChipIcon}
+                    title="记忆模型"
+                    sub="留空跟随聊天模型；填写三项即用独立模型做提取/仲裁/压缩"
+                    on={genOpen.model}
+                    onToggle={() => toggleGen('model')}
+                  />
+                  {genOpen.model && <div className="gen-card-body">
                     <label className="field gen-field">
                       <span className="gen-field-label"><LinkIcon />接口地址（留空 = 跟随聊天模型）</span>
                       <input
@@ -935,19 +985,19 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                         onBlur={() => void saveMemoryApiKey()}
                       />
                     </label>
-                  </div>
+                  </div>}
                 </div>
 
-                {/* 自动记忆数据 */}
-                <div className="gen-card gen-card-danger">
-                  <div className="gen-card-head">
-                    <span className="gen-card-ic"><GenTrashIcon /></span>
-                    <div className="gen-card-heading">
-                      <span className="gen-card-title">自动记忆数据</span>
-                      <span className="gen-card-sub">清空全部自动积累的画像、近况与记忆片段，不可撤销</span>
-                    </div>
-                  </div>
-                  <div className="gen-card-body">
+                {/* 自动记忆数据（危险操作，默认收起） */}
+                <div className="gen-card gen-card-danger gen-fold-card">
+                  <GenFoldHead
+                    icon={GenTrashIcon}
+                    title="自动记忆数据"
+                    sub="清空全部自动积累的画像、近况与记忆片段，不可撤销"
+                    on={genOpen.danger}
+                    onToggle={() => toggleGen('danger')}
+                  />
+                  {genOpen.danger && <div className="gen-card-body">
                     <button
                       type="button"
                       className="memory-clear-btn"
@@ -956,7 +1006,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                       清空自动记忆
                     </button>
                     {memoryMsg && <p className="settings-feedback">{memoryMsg}</p>}
-                  </div>
+                  </div>}
                 </div>
 
                 <BackupSettingsTab />
@@ -984,267 +1034,307 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                   </div>
                 )}
 
-                <div className="ms-subhead"><PlugIcon />连接配置</div>
+                {/* 连接配置：卡片头 + 字段区，与常规设置同一视觉语言 */}
+                <div className="gen-card ms-card">
+                  <div className="gen-card-head">
+                    <span className="gen-card-ic"><PlugIcon /></span>
+                    <div className="gen-card-heading">
+                      <span className="gen-card-title">连接配置</span>
+                      <span className="gen-card-sub">选择服务商与接口凭证，保存后即可连接</span>
+                    </div>
+                  </div>
+                  <div className="gen-card-body">
+                    {/* 服务商预设：卡片网格替代下拉，选哪个一眼看清 */}
+                    <div className="field">
+                      <span className="gen-field-label"><ServerIcon />服务商预设</span>
+                      <div className="vendor-grid">
+                        {VENDOR_PRESETS.map((v) => (
+                          <button
+                            key={v.id}
+                            type="button"
+                            className={'vendor-card' + (presetId === v.id ? ' on' : '')}
+                            onClick={() => applyPreset(v.id)}
+                            title={v.note || v.baseURL || '自定义 OpenAI 兼容接口'}
+                          >
+                            <span className="vendor-logo"><VendorLogo name={logoNameOf(v.id)} size={22} /></span>
+                            <span className="vendor-copy">
+                              <span className="vendor-name">{v.name.replace(/（.*?）/g, '')}</span>
+                              <span className="vendor-model">{v.defaultModel || '自定义接口'}</span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
 
-                {/* 服务商预设：卡片网格替代下拉，选哪个一眼看清 */}
-                <div className="field">
-                  <span>服务商预设</span>
-                  <div className="vendor-grid">
-                    {VENDOR_PRESETS.map((v) => (
-                      <button
-                        key={v.id}
-                        type="button"
-                        className={'vendor-card' + (presetId === v.id ? ' on' : '')}
-                        onClick={() => applyPreset(v.id)}
-                        title={v.note || v.baseURL || '自定义 OpenAI 兼容接口'}
-                      >
-                        <span className="vendor-logo"><VendorLogo name={logoNameOf(v.id)} size={22} /></span>
-                        <span className="vendor-copy">
-                          <span className="vendor-name">{v.name.replace(/（.*?）/g, '')}</span>
-                          <span className="vendor-model">{v.defaultModel || '自定义接口'}</span>
-                        </span>
+                    <label className="field">
+                      <span className="gen-field-label"><DocIcon />配置名称（可选，用于档案管理）</span>
+                      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：我的 DeepSeek" />
+                    </label>
+
+                    <label className="field">
+                      <span className="gen-field-label"><LinkIcon />接口地址（Base URL）</span>
+                      <input
+                        value={baseURL}
+                        onChange={(e) => setBaseURL(e.target.value)}
+                        placeholder="https://api.deepseek.com"
+                      />
+                    </label>
+
+                    <label className="field">
+                      <span className="gen-field-label"><KeyIcon />API Key{keyLocked ? '（已连接，Key 已隐藏；点 ✎ 可修改）' : ''}</span>
+                      <div className="key-row">
+                        <input
+                          type="text"
+                          value={maskedKey ? '*'.repeat(Math.max(8, apiKey.length)) : apiKey}
+                          onChange={(e) => {
+                            // 星号态只读，Key 不会被误触破坏；未连接时明文可编辑
+                            if (maskedKey) return
+                            setApiKey(e.target.value)
+                          }}
+                          readOnly={maskedKey}
+                          placeholder="sk-……"
+                        />
+                        {!keyLocked && (
+                          <button
+                            type="button"
+                            className="key-toggle"
+                            onClick={() => setShowKey((v) => !v)}
+                            title={showKey ? '隐藏 Key' : '显示 Key'}
+                            aria-label={showKey ? '隐藏 Key' : '显示 Key'}
+                          >
+                            {showKey ? <EyeOffIcon /> : <EyeIcon />}
+                          </button>
+                        )}
+                        {keyLocked && (
+                          <button
+                            type="button"
+                            className="key-toggle"
+                            onClick={() => {
+                              setKeyLocked(false)
+                              setMaskedKey(false)
+                              setShowKey(true)
+                            }}
+                            title="修改 API Key"
+                            aria-label="修改 API Key"
+                          >
+                            <EditIcon />
+                          </button>
+                        )}
+                      </div>
+                    </label>
+
+                    {/* 连接并获取模型：图标 + 状态徽章，成功/失败一眼可辨 */}
+                    <div className="fetch-row">
+                      <button className="btn-primary btn-sm with-icon" onClick={fetchModels} disabled={fetching}>
+                        <PlugIcon />{fetching ? '获取中……' : '连接并获取模型'}
                       </button>
-                    ))}
+                      {modelOptions.length > 0 && (
+                        <button className="btn-ghost btn-sm with-icon" onClick={fetchModels} disabled={fetching}>
+                          <RefreshIcon />刷新
+                        </button>
+                      )}
+                    </div>
+                    {fetchState && (
+                      <div className={'fetch-status ' + (fetchState.ok ? 'ok' : 'err')}>
+                        {fetchState.ok ? <CheckIcon /> : <AlertIcon />}
+                        <span>{fetchState.text}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                <label className="field">
-                  <span>配置名称（可选，用于档案管理）</span>
-                  <input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：我的 DeepSeek" />
-                </label>
-
-                <label className="field">
-                  <span>接口地址（Base URL）</span>
-                  <input
-                    value={baseURL}
-                    onChange={(e) => setBaseURL(e.target.value)}
-                    placeholder="https://api.deepseek.com"
-                  />
-                </label>
-
-                <label className="field">
-                  <span>API Key{keyLocked ? '（已连接，Key 已隐藏；点 ✎ 可修改）' : ''}</span>
-                  <div className="key-row">
-                    <input
-                      type="text"
-                      value={maskedKey ? '*'.repeat(Math.max(8, apiKey.length)) : apiKey}
-                      onChange={(e) => {
-                        // 星号态只读，Key 不会被误触破坏；未连接时明文可编辑
-                        if (maskedKey) return
-                        setApiKey(e.target.value)
-                      }}
-                      readOnly={maskedKey}
-                      placeholder="sk-……"
-                    />
-                    {!keyLocked && (
-                      <button
-                        type="button"
-                        className="key-toggle"
-                        onClick={() => setShowKey((v) => !v)}
-                        title={showKey ? '隐藏 Key' : '显示 Key'}
-                        aria-label={showKey ? '隐藏 Key' : '显示 Key'}
-                      >
-                        {showKey ? <EyeOffIcon /> : <EyeIcon />}
-                      </button>
+                {/* 模型选择：列表筛选 + 手填 ID */}
+                <div className="gen-card ms-card">
+                  <div className="gen-card-head">
+                    <span className="gen-card-ic"><CubeIcon /></span>
+                    <div className="gen-card-heading">
+                      <span className="gen-card-title">模型选择</span>
+                      <span className="gen-card-sub">从拉取的列表筛选，或直接填写 MODEL ID</span>
+                    </div>
+                  </div>
+                  <div className="gen-card-body">
+                    {modelOptions.length > 0 && (
+                      <div className="field model-pick">
+                        <span className="gen-field-label"><FilterIcon />从列表选择（{modelOptions.length} 个可选）</span>
+                        <div className="model-filter">
+                          <input
+                            value={modelFilter}
+                            onChange={(e) => setModelFilter(e.target.value)}
+                            placeholder="筛选模型名…"
+                            aria-label="筛选模型列表"
+                          />
+                        </div>
+                        <select
+                          value={modelOptions.includes(model) ? model : ''}
+                          onChange={(e) => setModel(e.target.value)}
+                        >
+                          <option value="">—— 请选择模型 ——</option>
+                          {modelOptions
+                            .filter((m) => m.toLowerCase().includes(modelFilter.trim().toLowerCase()))
+                            .map((m) => (
+                              <option key={m} value={m}>
+                                {m}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
                     )}
-                    {keyLocked && (
-                      <button
-                        type="button"
-                        className="key-toggle"
-                        onClick={() => {
-                          setKeyLocked(false)
-                          setMaskedKey(false)
-                          setShowKey(true)
-                        }}
-                        title="修改 API Key"
-                        aria-label="修改 API Key"
-                      >
-                        <EditIcon />
-                      </button>
+
+                    <label className="field">
+                      <span className="gen-field-label"><CubeIcon />MODEL ID（可手填，或从上方列表选择）</span>
+                      <input
+                        list="vendor-models"
+                        value={model}
+                        onChange={(e) => setModel(e.target.value)}
+                        placeholder={activePreset.defaultModel || 'deepseek-chat'}
+                      />
+                      <datalist id="vendor-models">
+                        {activePreset.models.map((m) => (
+                          <option key={m} value={m} />
+                        ))}
+                      </datalist>
+                    </label>
+
+                    {activePreset.note && <p className="preset-note">提示：{activePreset.note}</p>}
+                  </div>
+                </div>
+
+                {/* 档案管理：卡片头右侧放保存动作 */}
+                <div className="gen-card ms-card">
+                  <div className="gen-card-head">
+                    <span className="gen-card-ic"><DocIcon /></span>
+                    <div className="gen-card-heading">
+                      <span className="gen-card-title">模型档案</span>
+                      <span className="gen-card-sub">保存常用配置，一键切换；星标设为默认</span>
+                    </div>
+                    <button className="btn-ghost btn-sm with-icon ms-card-action" onClick={saveAsProfile}>
+                      <span className="plus-sign">＋</span> 保存当前配置
+                    </button>
+                  </div>
+                  <div className="gen-card-body">
+                    {profiles.length === 0 ? (
+                      <p className="empty-hint">还没有档案。填入配置后点「保存当前配置」，下次一键切换。</p>
+                    ) : (
+                      <ul className="profile-list">
+                        {profiles.map((p) => (
+                          <li
+                            key={p.id}
+                            className={'profile-item' + (p.id === defaultProfileId ? ' is-default' : '')}
+                            onClick={() => loadProfile(p)}
+                          >
+                            <button
+                              className="profile-star"
+                              title={p.id === defaultProfileId ? '当前默认' : '设为默认'}
+                              aria-label={p.id === defaultProfileId ? '当前默认' : '设为默认'}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                if (p.id !== defaultProfileId) setDefaultProfileId(p.id)
+                              }}
+                            >
+                              <StarIcon filled={p.id === defaultProfileId} />
+                            </button>
+                            <span className="profile-main">
+                              <span className="profile-name">
+                                {p.name}
+                                <em>{p.provider}</em>
+                              </span>
+                              <span className="profile-model">
+                                {p.model} · {p.baseURL}
+                              </span>
+                            </span>
+                            <span className="profile-ops" onClick={(e) => e.stopPropagation()}>
+                              <button
+                                className="btn-ghost btn-xs danger icon-only"
+                                onClick={() => deleteProfile(p.id)}
+                                disabled={profiles.length === 1}
+                                title={profiles.length === 1 ? '至少保留一个档案' : '删除档案'}
+                                aria-label="删除档案"
+                              >
+                                <TrashIcon />
+                              </button>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </div>
-                </label>
+                </div>
 
-                {/* 连接并获取模型：图标 + 状态徽章，成功/失败一眼可辨 */}
-                <div className="fetch-row">
-                  <button className="btn-primary btn-sm with-icon" onClick={fetchModels} disabled={fetching}>
-                    <PlugIcon />{fetching ? '获取中……' : '连接并获取模型'}
+                {/* 高级参数：卡片头即折叠开关，快捷档 + 恢复推荐值 */}
+                <div className={'gen-card ms-card ms-adv-card' + (advancedOpen ? ' open' : '')}>
+                  <button
+                    type="button"
+                    className="gen-card-head ms-adv-head"
+                    aria-expanded={advancedOpen}
+                    onClick={() => setAdvancedOpen((v) => !v)}
+                  >
+                    <span className="gen-card-ic"><SlidersIcon /></span>
+                    <div className="gen-card-heading">
+                      <span className="gen-card-title">高级参数</span>
+                      <span className="gen-card-sub">超时、重试、上下文窗口与生成温度</span>
+                    </div>
+                    <ChevronIcon className="adv-chev" />
                   </button>
-                  {modelOptions.length > 0 && (
-                    <button className="btn-ghost btn-sm with-icon" onClick={fetchModels} disabled={fetching}>
-                      <RefreshIcon />刷新
-                    </button>
+                  {advancedOpen && (
+                    <div className="gen-card-body advanced-box">
+                      <label className="field">
+                        <span className="gen-field-label">请求超时（秒，30–1800）</span>
+                        <input type="number" min={30} max={1800} value={timeoutSec} onChange={(e) => setTimeoutSec(Number(e.target.value) || 120)} />
+                      </label>
+                      <label className="field">
+                        <span className="gen-field-label">最大重试次数（0–10）</span>
+                        <input type="number" min={0} max={10} value={maxRetries} onChange={(e) => setMaxRetries(Number(e.target.value) || 0)} />
+                      </label>
+                      <label className="field">
+                        <span className="gen-field-label">工具调用轮次上限（0–8，复杂任务建议 6–8）</span>
+                        <input type="number" min={0} max={8} value={maxToolRounds} onChange={(e) => setMaxToolRounds(Math.min(8, Math.max(0, Number(e.target.value) || 0)))} />
+                      </label>
+                      <label className="field">
+                        <span className="gen-field-label">上下文窗口（tokens）</span>
+                        <input type="number" min={4096} value={ctxTokens} onChange={(e) => setCtxTokens(Number(e.target.value) || 131072)} />
+                        <div className="quick-chips">
+                          {[32768, 65536, 131072, 200000].map((n) => (
+                            <button
+                              key={n}
+                              type="button"
+                              className={'quick-chip' + (ctxTokens === n ? ' on' : '')}
+                              onClick={() => setCtxTokens(n)}
+                            >
+                              {n >= 1000 ? `${n / 1000}K` : n}
+                            </button>
+                          ))}
+                        </div>
+                      </label>
+                      <label className="field">
+                        <span className="gen-field-label">最大回复 Token 数（0=不限制）</span>
+                        <input type="number" min={0} step={128} value={maxTokens} onChange={(e) => setMaxTokens(Math.max(0, Number(e.target.value) || 0))} />
+                      </label>
+                      <label className="field">
+                        <span className="gen-field-label">温度（0–2，越高越发散）</span>
+                        <input type="number" min={0} max={2} step={0.1} value={temperature} onChange={(e) => setTemperature(Math.min(2, Math.max(0, Number(e.target.value) || 0)))} />
+                        <div className="quick-chips">
+                          {[
+                            { label: '严谨', value: 0.2 },
+                            { label: '均衡', value: 0.7 },
+                            { label: '创意', value: 1.2 }
+                          ].map((t) => (
+                            <button
+                              key={t.label}
+                              type="button"
+                              className={'quick-chip' + (Math.abs(temperature - t.value) < 0.001 ? ' on' : '')}
+                              onClick={() => setTemperature(t.value)}
+                            >
+                              {t.label}
+                            </button>
+                          ))}
+                        </div>
+                      </label>
+                      <button type="button" className="btn-ghost btn-sm with-icon adv-reset" onClick={resetAdvanced}>
+                        <RefreshIcon />恢复推荐值
+                      </button>
+                    </div>
                   )}
                 </div>
-                {fetchState && (
-                  <div className={'fetch-status ' + (fetchState.ok ? 'ok' : 'err')}>
-                    {fetchState.ok ? <CheckIcon /> : <AlertIcon />}
-                    <span>{fetchState.text}</span>
-                  </div>
-                )}
-
-                {modelOptions.length > 0 && (
-                  <div className="field model-pick">
-                    <span>从列表选择（{modelOptions.length} 个可选）</span>
-                    <div className="model-filter">
-                      <input
-                        value={modelFilter}
-                        onChange={(e) => setModelFilter(e.target.value)}
-                        placeholder="筛选模型名…"
-                        aria-label="筛选模型列表"
-                      />
-                    </div>
-                    <select
-                      value={modelOptions.includes(model) ? model : ''}
-                      onChange={(e) => setModel(e.target.value)}
-                    >
-                      <option value="">—— 请选择模型 ——</option>
-                      {modelOptions
-                        .filter((m) => m.toLowerCase().includes(modelFilter.trim().toLowerCase()))
-                        .map((m) => (
-                          <option key={m} value={m}>
-                            {m}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                )}
-
-                <label className="field">
-                  <span>MODEL ID（可手填，或从上方列表选择）</span>
-                  <input
-                    list="vendor-models"
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                    placeholder={activePreset.defaultModel || 'deepseek-chat'}
-                  />
-                  <datalist id="vendor-models">
-                    {activePreset.models.map((m) => (
-                      <option key={m} value={m} />
-                    ))}
-                  </datalist>
-                </label>
-
-                {activePreset.note && <p className="preset-note">提示：{activePreset.note}</p>}
-
-                {/* 档案管理 */}
-                <div className="section-title">
-                  <span><DocIcon />已保存的模型档案</span>
-                  <button className="btn-ghost btn-sm with-icon" onClick={saveAsProfile}>
-                    <span className="plus-sign">＋</span> 保存当前配置
-                  </button>
-                </div>
-                {profiles.length === 0 ? (
-                  <p className="empty-hint">还没有档案。填入配置后点「保存当前配置」，下次一键切换。</p>
-                ) : (
-                  <ul className="profile-list">
-                    {profiles.map((p) => (
-                      <li
-                        key={p.id}
-                        className={'profile-item' + (p.id === defaultProfileId ? ' is-default' : '')}
-                        onClick={() => loadProfile(p)}
-                      >
-                        <button
-                          className="profile-star"
-                          title={p.id === defaultProfileId ? '当前默认' : '设为默认'}
-                          aria-label={p.id === defaultProfileId ? '当前默认' : '设为默认'}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            if (p.id !== defaultProfileId) setDefaultProfileId(p.id)
-                          }}
-                        >
-                          <StarIcon filled={p.id === defaultProfileId} />
-                        </button>
-                        <span className="profile-main">
-                          <span className="profile-name">
-                            {p.name}
-                            <em>{p.provider}</em>
-                          </span>
-                          <span className="profile-model">
-                            {p.model} · {p.baseURL}
-                          </span>
-                        </span>
-                        <span className="profile-ops" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            className="btn-ghost btn-xs danger icon-only"
-                            onClick={() => deleteProfile(p.id)}
-                            disabled={profiles.length === 1}
-                            title={profiles.length === 1 ? '至少保留一个档案' : '删除档案'}
-                            aria-label="删除档案"
-                          >
-                            <TrashIcon />
-                          </button>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                {/* 高级参数：折叠 chevron 图标化 + 上下文/温度快捷档 + 恢复默认 */}
-                <button className={'advanced-toggle' + (advancedOpen ? ' open' : '')} onClick={() => setAdvancedOpen((v) => !v)}>
-                  <SlidersIcon />
-                  <span>高级参数</span>
-                  <ChevronIcon className="adv-chev" />
-                </button>
-                {advancedOpen && (
-                  <div className="advanced-box">
-                    <label className="field">
-                      <span>请求超时（秒，30–1800）</span>
-                      <input type="number" min={30} max={1800} value={timeoutSec} onChange={(e) => setTimeoutSec(Number(e.target.value) || 120)} />
-                    </label>
-                    <label className="field">
-                      <span>最大重试次数（0–10）</span>
-                      <input type="number" min={0} max={10} value={maxRetries} onChange={(e) => setMaxRetries(Number(e.target.value) || 0)} />
-                    </label>
-                    <label className="field">
-                      <span>工具调用轮次上限（0–8，复杂任务建议 6–8）</span>
-                      <input type="number" min={0} max={8} value={maxToolRounds} onChange={(e) => setMaxToolRounds(Math.min(8, Math.max(0, Number(e.target.value) || 0)))} />
-                    </label>
-                    <label className="field">
-                      <span>上下文窗口（tokens）</span>
-                      <input type="number" min={4096} value={ctxTokens} onChange={(e) => setCtxTokens(Number(e.target.value) || 131072)} />
-                      <div className="quick-chips">
-                        {[32768, 65536, 131072, 200000].map((n) => (
-                          <button
-                            key={n}
-                            type="button"
-                            className={'quick-chip' + (ctxTokens === n ? ' on' : '')}
-                            onClick={() => setCtxTokens(n)}
-                          >
-                            {n >= 1000 ? `${n / 1000}K` : n}
-                          </button>
-                        ))}
-                      </div>
-                    </label>
-                    <label className="field">
-                      <span>最大回复 Token 数（0=不限制）</span>
-                      <input type="number" min={0} step={128} value={maxTokens} onChange={(e) => setMaxTokens(Math.max(0, Number(e.target.value) || 0))} />
-                    </label>
-                    <label className="field">
-                      <span>温度（0–2，越高越发散）</span>
-                      <input type="number" min={0} max={2} step={0.1} value={temperature} onChange={(e) => setTemperature(Math.min(2, Math.max(0, Number(e.target.value) || 0)))} />
-                      <div className="quick-chips">
-                        {[
-                          { label: '严谨', value: 0.2 },
-                          { label: '均衡', value: 0.7 },
-                          { label: '创意', value: 1.2 }
-                        ].map((t) => (
-                          <button
-                            key={t.label}
-                            type="button"
-                            className={'quick-chip' + (Math.abs(temperature - t.value) < 0.001 ? ' on' : '')}
-                            onClick={() => setTemperature(t.value)}
-                          >
-                            {t.label}
-                          </button>
-                        ))}
-                      </div>
-                    </label>
-                    <button type="button" className="btn-ghost btn-sm with-icon adv-reset" onClick={resetAdvanced}>
-                      <RefreshIcon />恢复推荐值
-                    </button>
-                  </div>
-                )}
               </>
             )}
 
@@ -1281,8 +1371,15 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                 <div className="settings-section-title">外观</div>
 
                 {/* 界面主题 */}
-                <div className="appearance-block">
-                  <div className="appearance-label">界面主题</div>
+                <div className="gen-card">
+                  <div className="gen-card-head">
+                    <span className="gen-card-ic"><PaletteIcon /></span>
+                    <div className="gen-card-heading">
+                      <span className="gen-card-title">界面主题</span>
+                      <span className="gen-card-sub">切换整套配色与背景，即时生效并自动保存</span>
+                    </div>
+                  </div>
+                  <div className="gen-card-body">
                   <div className="theme-grid">
                     {THEME_OPTIONS.map((t) => (
                       <button
@@ -1298,10 +1395,19 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                       </button>
                     ))}
                   </div>
+                  </div>
                 </div>
 
-
-                  {/* 对话界面预览：参考对话布局，两方各一句长句，随下方滑块实时变化 */}
+                {/* 对话界面预览：两方各一句长句，随下方滑块实时变化 */}
+                <div className="gen-card">
+                  <div className="gen-card-head">
+                    <span className="gen-card-ic"><ChatIcon /></span>
+                    <div className="gen-card-heading">
+                      <span className="gen-card-title">对话界面预览与显示</span>
+                      <span className="gen-card-sub">拖动滑块，上方预览与对话页同步变化</span>
+                    </div>
+                  </div>
+                  <div className="gen-card-body">
                   <div className="chat-preview chat-preview-lg" aria-hidden="true">
                     <div className="cp-row">
                       <span
@@ -1345,9 +1451,6 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                   </div>
 
                   {/* 对话界面显示设置：与对话页「⚙ 显示设置」弹窗同步 */}
-                  <div className="appearance-block chat-display-block">
-                    <div className="appearance-label">对话界面显示</div>
-
                     <label className="field range-field">
                       <span>Agent 头像大小：{chatAgentSize}px</span>
                       <input
@@ -1414,12 +1517,21 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
 
                     <p className="appearance-hint">与对话页左下角「⚙ 显示设置」弹窗完全同步，即时生效并自动保存。</p>
                   </div>
+                </div>
 
-                  {/* 开屏动画 */}
-                  <div className="appearance-block">
+                {/* 开屏动画 */}
+                <div className="gen-card">
+                  <div className="gen-card-head">
+                    <span className="gen-card-ic"><PlayIcon /></span>
+                    <div className="gen-card-heading">
+                      <span className="gen-card-title">开屏动画</span>
+                      <span className="gen-card-sub">启动时播放的视频与声音，可点任意处跳过</span>
+                    </div>
+                  </div>
+                  <div className="gen-card-body">
                     <div className="appearance-switch-row">
-                      <div className="role-ref-title">开屏动画</div>
-                      <label className="switch-wrap">
+                          <div className="role-ref-title">启用开屏动画</div>
+                          <label className="switch-wrap">
                         <span
                           className={'switch' + (splashEnabled ? ' on' : '')}
                           onClick={() => {
@@ -1468,11 +1580,20 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                       </>
                     )}
                   </div>
+                </div>
 
-                  {/* 自定义界面背景 */}
-                  <div className="appearance-block">
+                {/* 自定义界面背景 */}
+                <div className="gen-card">
+                  <div className="gen-card-head">
+                    <span className="gen-card-ic"><ImageIcon /></span>
+                    <div className="gen-card-heading">
+                      <span className="gen-card-title">自定义界面背景</span>
+                      <span className="gen-card-sub">用本机图片或视频覆盖默认背景，可调节遮罩与透明度</span>
+                    </div>
+                  </div>
+                  <div className="gen-card-body">
                     <div className="appearance-switch-row">
-                      <div className="role-ref-title">自定义界面背景</div>
+                      <div className="role-ref-title">启用自定义背景</div>
                       <label className="switch-wrap">
                         <span
                           className={'switch' + (bgEnabled ? ' on' : '')}
@@ -1532,6 +1653,7 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                       </>
                     )}
                   </div>
+                </div>
               </>
             )}
             <VoiceSettingsTab

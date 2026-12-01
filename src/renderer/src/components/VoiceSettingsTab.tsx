@@ -1,5 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { ConfigInfo } from '../../../shared/types'
+import { CheckIcon, ChevronIcon, SlidersIcon, RefreshIcon } from './ModelSettingsIcons'
+import { CloudIcon, CpuIcon, WaveIcon, RoleIcon, TuneIcon, CacheIcon } from './SettingsCardIcons'
 import { currentDayPart } from '../utils/uiPrefs'
 import { getTtsRefByRole, setTtsRefForRole, DEFAULT_TTS_REFS, getTtsRefForRole } from '../utils/ttsRefs'
 import { getAgentRole, getEffectiveAgentAvatar, AGENT_ROLE_LIST } from '../utils/agentRoles'
@@ -16,6 +18,14 @@ interface Props {
 export interface VoiceSettingsTabHandle {
   saveVoice: () => void
 }
+
+/** 合成引擎卡片：图标 + 名称 + 一句话定位，替代原来的下拉选择 */
+const TTS_ENGINES = [
+  { id: 'local', label: 'GPT-SoVITS', desc: '本机免费、离线合成', Icon: CpuIcon },
+  { id: 'mimo', label: '小米 MiMo', desc: '云端合成，音色丰富', Icon: CloudIcon },
+  { id: 'indextts', label: 'IndexTTS 1.5', desc: '零样本音色克隆', Icon: CpuIcon },
+  { id: 'indextts2', label: 'IndexTTS2', desc: '新一代，情感更细', Icon: CpuIcon }
+] as const
 
 const VoiceSettingsTab = forwardRef<VoiceSettingsTabHandle, Props>(function VoiceSettingsTab(
   { open, current, onSaved, setMsg, visible },
@@ -407,27 +417,53 @@ const VoiceSettingsTab = forwardRef<VoiceSettingsTabHandle, Props>(function Voic
     <>
       <div className="settings-section-title">语音合成</div>
 
-      {/* 合成引擎选择 */}
-      <label className="field">
-        <span className="field-label">合成引擎</span>
-        <select
-          className="field-input"
-          value={ttsProvider}
-          onChange={(e) =>
-            setTtsProvider(e.target.value as 'local' | 'mimo' | 'indextts' | 'indextts2')
-          }
-        >
-          <option value="local">本地 GPT-SoVITS（免费、离线）</option>
-          <option value="mimo">小米 MiMo（云端、音色丰富）</option>
-          <option value="indextts">IndexTTS 1.5 本地克隆（零样本音色克隆）</option>
-          <option value="indextts2">IndexTTS2 本地服务（新一代、情感更细）</option>
-        </select>
-      </label>
+      {/* 合成引擎选择：卡片网格，一眼看清四种来源 */}
+      <div className="gen-card">
+        <div className="gen-card-head">
+          <span className="gen-card-ic"><WaveIcon /></span>
+          <div className="gen-card-heading">
+            <span className="gen-card-title">合成引擎</span>
+            <span className="gen-card-sub">选择语音来源，下方配置会随之切换</span>
+          </div>
+        </div>
+        <div className="gen-card-body">
+          <div className="tts-engine-grid">
+            {TTS_ENGINES.map((e) => {
+              const EngineIcon = e.Icon
+              return (
+                <button
+                  key={e.id}
+                  type="button"
+                  className={'tts-engine-card' + (ttsProvider === e.id ? ' on' : '')}
+                  aria-pressed={ttsProvider === e.id}
+                  onClick={() => setTtsProvider(e.id)}
+                >
+                  <span className="tts-engine-ic"><EngineIcon /></span>
+                  <span className="tts-engine-copy">
+                    <span className="tts-engine-name">{e.label}</span>
+                    <span className="tts-engine-desc">{e.desc}</span>
+                  </span>
+                  <span className="tts-engine-check"><CheckIcon /></span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </div>
 
       {/* 每个角色的参考音频：切换角色时自动应用（自定义优先，留空=默认文件） */}
+      <div className="gen-card">
+        <div className="gen-card-head">
+          <span className="gen-card-ic"><RoleIcon /></span>
+          <div className="gen-card-heading">
+            <span className="gen-card-title">角色参考音频</span>
+            <span className="gen-card-sub">切换角色自动应用；留空则使用该角色的默认参考音频</span>
+          </div>
+        </div>
+        <div className="gen-card-body">
       <div className="role-ref-card">
         <div className="role-ref-title-row">
-          <div className="role-ref-title">角色参考音频（切换角色自动应用）</div>
+          <div className="role-ref-title">按角色分别设置</div>
           <label className="switch-wrap">
             <span
               className={'switch' + (indexttsUseRoleRef ? ' on' : '')}
@@ -503,9 +539,19 @@ const VoiceSettingsTab = forwardRef<VoiceSettingsTabHandle, Props>(function Voic
           )
         })}
       </div>
+        </div>
+      </div>
 
       {ttsProvider === 'mimo' ? (
-        <>
+        <div className="gen-card">
+        <div className="gen-card-head">
+          <span className="gen-card-ic"><CloudIcon /></span>
+          <div className="gen-card-heading">
+            <span className="gen-card-title">MiMo 云端配置</span>
+            <span className="gen-card-sub">OpenAI 兼容协议；API Key 保存后自动隐藏</span>
+          </div>
+        </div>
+        <div className="gen-card-body">
           <p className="appearance-hint">
             小米 MiMo 云端 TTS（OpenAI 兼容协议，官方文档
             mimo.mi.com/docs/zh-CN/api/audio/tts）。需要小米开放平台（platform.xiaomimimo.com）的
@@ -627,9 +673,18 @@ const VoiceSettingsTab = forwardRef<VoiceSettingsTabHandle, Props>(function Voic
               onChange={(e) => setMimoTTSBaseURL(e.target.value)}
             />
           </label>
-        </>
+        </div>
+        </div>
       ) : ttsProvider === 'indextts' ? (
-        <>
+        <div className="gen-card">
+        <div className="gen-card-head">
+          <span className="gen-card-ic"><CpuIcon /></span>
+          <div className="gen-card-heading">
+            <span className="gen-card-title">IndexTTS 1.5 本地引擎</span>
+            <span className="gen-card-sub">零样本音色克隆；首次加载模型约 1–5 分钟</span>
+          </div>
+        </div>
+        <div className="gen-card-body">
           <p className="appearance-hint">
             IndexTTS 1.5 本地引擎：零样本音色克隆，模型已随项目拷贝（IndexTTSRuntime）。完全离线，首次朗读会加载模型（约
             1–5 分钟），之后复用常驻进程。参考音频与运行设备来自 D:\shorekeeper-agent 同款配置。
@@ -771,9 +826,18 @@ const VoiceSettingsTab = forwardRef<VoiceSettingsTabHandle, Props>(function Voic
             以上调节输入后自动保存，切走或重开设置都不会丢。
           </p>
 
-        </>
+        </div>
+        </div>
       ) : ttsProvider === 'indextts2' ? (
-        <>
+        <div className="gen-card">
+        <div className="gen-card-head">
+          <span className="gen-card-ic"><CpuIcon /></span>
+          <div className="gen-card-heading">
+            <span className="gen-card-title">IndexTTS2 本地服务</span>
+            <span className="gen-card-sub">新一代本地引擎；情感与解码参数可细调</span>
+          </div>
+        </div>
+        <div className="gen-card-body">
           <p className="appearance-hint">
             IndexTTS2 新一代本地服务（内置在项目 IndexTTSRuntime\IndexTTS2-studio，FastAPI HTTP
             协议）。首次使用请先下载安装（约 10GB，自动走 ModelScope / hf-mirror）；与内置 1.5
@@ -916,10 +980,13 @@ const VoiceSettingsTab = forwardRef<VoiceSettingsTabHandle, Props>(function Voic
           {/* 高级解码参数 */}
           <button
             type="button"
-            className="advanced-toggle"
+            className={'advanced-toggle' + (indextts2AdvancedOpen ? ' open' : '')}
+            aria-expanded={indextts2AdvancedOpen}
             onClick={() => setIndextts2AdvancedOpen((v) => !v)}
           >
-            {indextts2AdvancedOpen ? '▾' : '▸'} 高级参数
+            <SlidersIcon />
+            <span>高级参数</span>
+            <ChevronIcon className="adv-chev" />
           </button>
           {indextts2AdvancedOpen && (
             <div className="advanced-box">
@@ -1068,9 +1135,18 @@ const VoiceSettingsTab = forwardRef<VoiceSettingsTabHandle, Props>(function Voic
             引擎互斥已自动处理：切到 IndexTTS2 会停掉 1.5 常驻进程；切回 1.5
             会让服务卸载模型，避免两套模型同时占满 8GB 显存。
           </p>
-        </>
+        </div>
+        </div>
       ) : (
-        <>
+        <div className="gen-card">
+        <div className="gen-card-head">
+          <span className="gen-card-ic"><CpuIcon /></span>
+          <div className="gen-card-heading">
+            <span className="gen-card-title">GPT-SoVITS 本地服务</span>
+            <span className="gen-card-sub">本机合成，不经过云服务、不消耗对话 token</span>
+          </div>
+        </div>
+        <div className="gen-card-body">
           <p className="appearance-hint">
             语音在本机合成，不经过任何云服务，也不消耗对话 token。填 GPT-SoVITS 服务地址即可：支持 WebUI（如
             http://localhost:9872）与 api_v2（如 http://127.0.0.1:9880），应用会自动识别。
@@ -1133,27 +1209,38 @@ const VoiceSettingsTab = forwardRef<VoiceSettingsTabHandle, Props>(function Voic
           <p className="appearance-hint">
             填写音频里实际说的内容能明显提升音质；留空也能合成，但可能不稳定。
           </p>
-        </>
+        </div>
+        </div>
       )}
 
+      {/* 试听与缓存 */}
+      <div className="gen-card">
+        <div className="gen-card-head">
+          <span className="gen-card-ic"><TuneIcon /></span>
+          <div className="gen-card-heading">
+            <span className="gen-card-title">试听与缓存</span>
+            <span className="gen-card-sub">测试连接、试听音色，或清空本机缓存</span>
+          </div>
+        </div>
+        <div className="gen-card-body">
       <div className="tts-actions">
-        <button type="button" className="btn-ghost btn-sm" onClick={testVoice} disabled={ttsState === 'busy'}>
-          测试连接
+        <button type="button" className="btn-ghost btn-sm with-icon" onClick={testVoice} disabled={ttsState === 'busy'}>
+          <WaveIcon />测试连接
         </button>
-        <button type="button" className="btn-ghost btn-sm" onClick={previewVoice} disabled={ttsState === 'busy'}>
-          试听一句
+        <button type="button" className="btn-ghost btn-sm with-icon" onClick={previewVoice} disabled={ttsState === 'busy'}>
+          <WaveIcon />试听一句
         </button>
         <button
           type="button"
-          className="btn-ghost btn-sm"
+          className="btn-ghost btn-sm with-icon"
           onClick={rePreviewVoice}
           disabled={ttsState === 'busy'}
           title="跳过本地缓存，强制重新合成（不用清空整个缓存）"
         >
-          重新生成
+          <RefreshIcon />重新生成
         </button>
-        <button type="button" className="btn-primary btn-sm" onClick={saveVoice}>
-          保存
+        <button type="button" className="btn-primary btn-sm with-icon" onClick={saveVoice}>
+          <CheckIcon />保存
         </button>
       </div>
       {ttsState !== 'idle' && (
@@ -1174,9 +1261,7 @@ const VoiceSettingsTab = forwardRef<VoiceSettingsTabHandle, Props>(function Voic
       </p>
 
       <div className="tts-cache-row">
-        <span>
-          语音缓存：{cacheCount} 条 · {fmtBytes(cacheBytes)}（同一句话第二次点朗读秒播）
-        </span>
+        <span className="tts-cache-label"><CacheIcon />语音缓存：{cacheCount} 条 · {fmtBytes(cacheBytes)}（同一句话第二次点朗读秒播）</span>
         <button
           type="button"
           className="btn-ghost btn-sm"
@@ -1185,6 +1270,8 @@ const VoiceSettingsTab = forwardRef<VoiceSettingsTabHandle, Props>(function Voic
         >
           清空缓存
         </button>
+      </div>
+        </div>
       </div>
     </>
   )
