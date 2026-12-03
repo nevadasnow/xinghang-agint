@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Session, UsageStats, DailyUsage, ModelUsageEntry } from '../../../shared/types'
 import { cssVar, CHART_PALETTE } from './settings-utils'
 import VendorLogo, { type VendorLogoName } from './VendorLogo'
+import { AGENT_ROLES, getAgentRole, getEffectiveAgentAvatar, type AgentRoleId } from '../utils/agentRoles'
 import {
   SessionsIcon, TokensIcon, ClockIcon, CacheIcon, CallsIcon, MemoryIcon,
   HeatIcon, ChartIcon, SearchIcon, RefreshIcon, ModelIcon, ChevronIcon
@@ -584,11 +585,20 @@ export default function UsageInsights({ usage, theme, onRefresh, onClear }: Prop
               const rate = u.cacheHitTokens + u.cacheMissTokens > 0 ? Math.round((u.cacheHitTokens / (u.cacheHitTokens + u.cacheMissTokens)) * 100) : null
               const firstModel = Object.keys(u.byModel ?? {})[0] ?? ''
               const logo: VendorLogoName = firstModel ? logoOf(splitModelKey(firstModel).provider) : 'custom'
+              // 与首页最近对话一致：会话存档角色优先，缺失则兜底当前角色
+              const ar: AgentRoleId = s.agentRole && AGENT_ROLES[s.agentRole as AgentRoleId] ? s.agentRole as AgentRoleId : getAgentRole().id
+              const agentName = AGENT_ROLES[ar].name
               return (
                 <div className="session-card" key={s.id}>
                   <div className="sc-head">
-                    <span className="sc-logo"><VendorLogo name={logo} size={18} /></span>
-                    <span className="sc-title" title={s.title}>{s.title}</span>
+                    <span className="sc-agent">
+                      <img className="sc-agent-avatar" src={getEffectiveAgentAvatar(ar)} alt={agentName} title={`和${agentName}的对话`} draggable={false} />
+                      <span className="sc-logo" title={splitModelKey(firstModel).model || '未知模型'}><VendorLogo name={logo} size={13} /></span>
+                    </span>
+                    <span className="sc-copy">
+                      <span className="sc-title" title={s.title}>{s.title}</span>
+                      <span className="sc-agent-name">和{agentName}的对话</span>
+                    </span>
                     <span className="sc-mode">{s.mode === 'work' ? '工作' : '聊天'}</span>
                   </div>
                   <div className="sc-metrics">

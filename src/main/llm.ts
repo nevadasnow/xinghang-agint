@@ -2,6 +2,7 @@ import type { AgentMode, ChatMessage, LlmConfig, ModelListResult, TestConnection
 import type { ToolCallEvent } from '../shared/events'
 import type { TokenUsageRaw } from '../shared/types'
 import type { ToolCallTrace } from '../shared/tool-trace'
+import { clampToolRounds, roundLimitNotice } from '../shared/toolLimits'
 
 /**
  * 调用 OpenAI 兼容的国内大模型接口（DeepSeek / 豆包 / 通义 / GLM / MiniMax / Kimi 等）。
@@ -30,6 +31,8 @@ export interface ChatCompletionOptions {
   onToolEvent?: (event: ToolCallEvent) => void
   /** 可选：把工具 id 翻成面向用户的中文名（取不到则回落为 id） */
   toolLabel?: (id: string) => string | undefined
+  /** 可选：非错误提示（如命中轮次上限）。渲染层单独展示，不混进正文与会话历史 */
+  onNotice?: (text: string, round: number) => void
 }
 
 /** 工具结果进事件 / 留痕前截断，避免长输出撑爆卡片 */
@@ -176,7 +179,7 @@ export async function chatCompletion(
   const urls = chatURLs(baseURL)
   const timeoutSec = cfg.timeoutSec > 0 ? cfg.timeoutSec : 120
   const maxRetries = cfg.maxRetries >= 0 ? cfg.maxRetries : 3
-  const maxToolRounds = Math.max(0, Math.min(8, options?.maxToolRounds ?? (typeof cfg.maxToolRounds === 'number' ? cfg.maxToolRounds : 6)))
+  const maxToolRounds = clampToolRounds(options?.maxToolRounds ?? cfg.maxToolRounds)
   const hasTools = Boolean(options?.tools && options.tools.length > 0 && options.toolExecutor)
 
   /** 单次请求（带可选的 tools 参数），返回 message 或抛错 */
@@ -308,6 +311,10 @@ export async function chatCompletion(
 
     const calls = resp.toolCalls?.filter((c) => c.function?.name) ?? []
     if (calls.length === 0 || !hasTools || round >= maxToolRounds) {
+      // 只有「模型还想调工具、但被轮次上限截断」才提示；正常自然结束不打扰用户
+      if (hasTools && calls.length > 0 && round >= maxToolRounds) {
+        try { options?.onNotice?.(roundLimitNotice(maxToolRounds), round) } catch { /* 提示失败不影响主流程 */ }
+      }
       const content =
         lastContent || (calls.length > 0 ? `已调用 ${calls.length} 个工具，但模型未返回最终文本。` : '（模型未返回文本）')
       return { content, toolCalls: trace, usage: usageAcc }
@@ -433,7 +440,7 @@ export async function chatCompletionStream(
   const urls = chatURLs(baseURL)
   const timeoutSec = cfg.timeoutSec > 0 ? cfg.timeoutSec : 120
   const maxRetries = cfg.maxRetries >= 0 ? cfg.maxRetries : 3
-  const maxToolRounds = Math.max(0, Math.min(8, options?.maxToolRounds ?? (typeof cfg.maxToolRounds === 'number' ? cfg.maxToolRounds : 6)))
+  const maxToolRounds = clampToolRounds(options?.maxToolRounds ?? cfg.maxToolRounds)
   const hasTools = Boolean(options?.tools && options.tools.length > 0 && options.toolExecutor)
 
   /** 按本轮是否带 tools 组装 system prompt（与原 chatCompletion 相同语义） */
@@ -640,6 +647,10 @@ export async function chatCompletionStream(
 
     const calls = resp.toolCalls?.filter((c) => c.function?.name) ?? []
     if (calls.length === 0 || !hasTools || round >= maxToolRounds) {
+      // 只有「模型还想调工具、但被轮次上限截断」才提示；正常自然结束不打扰用户
+      if (hasTools && calls.length > 0 && round >= maxToolRounds) {
+        try { options?.onNotice?.(roundLimitNotice(maxToolRounds), round) } catch { /* 提示失败不影响主流程 */ }
+      }
       const content =
         lastContent || (calls.length > 0 ? `已调用 ${calls.length} 个工具，但模型未返回最终文本。` : '（模型未返回文本）')
       return { content, reasoning: lastReasoning || undefined, toolCalls: trace, stopped: false }

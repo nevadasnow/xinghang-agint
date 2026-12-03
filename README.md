@@ -38,7 +38,7 @@ npm run dist:win
 | 从列表选择 | 获取到的模型下拉，选择后自动写入 MODEL ID |
 | MODEL ID | 可手填任意模型名（网关不开放 `/models` 时），与列表选择联动 |
 | 模型档案 | 保存多套配置（名称 + 厂商 + 模型），一键加载 / 设为默认 / 删除，同凭据自动去重 |
-| 高级参数 | 请求超时（30–1800s）、最大重试（0–10）、上下文窗口 tokens、工具循环最大轮数（0–8，默认 6） |
+| 高级参数 | 请求超时（30–1800s）、最大重试（0–10）、上下文窗口 tokens、工具循环最大轮数（0–50，默认 6；命中时弹提示，可回复「继续」续跑） |
 
 > 阿里云 MaaS 网关：接口地址以 `…/api/v1` 结尾（DashScope 原生模式，不支持 `/chat/completions`）时，应用会自动回退到同 host 的 `…/compatible-mode/v1`，无需手动改地址。
 
@@ -66,13 +66,13 @@ npm run dist:win
 
 - **按模式过滤**：总开关默认启用全部工具，可逐个关闭；关闭后不注入提示词、不进入 function calling。过滤优先级：总开关 → 显式覆盖 → 工具声明的模式。
 - **聊天增强开关**：默认关闭，聊天模式只暴露内置集（联网搜索 / 读取网页 / 天气 / 汇率 / 翻译等）；开启后其余工具可按工具开关逐个 opt-in。
-- **工具循环**：主进程执行工具并把结果回填给模型，最多 8 轮（默认 6），每轮带 `AbortController` + 超时；模型不支持 tools 时自动降级纯文本重试。同一轮的工具调用并行执行。
+- **工具循环**：主进程执行工具并把结果回填给模型，最多 50 轮（默认 6，用户可在设置里自调），每轮带 `AbortController` + 超时；模型不支持 tools 时自动降级纯文本重试。同一轮的工具调用并行执行。命中上限时通过 `chat:stream` 的 `notice` 事件单独提示，不混入正文与会话历史，可回复「继续」续跑。
 - **工具可见性**：每次调用通过 `chat:toolEvent` 推送开始 / 结束事件，渲染层以卡片展示状态、参数与截断后的结果。
 - **高危确认门**：`shell`、`input-control`、`external_side_effect` 类工具执行前弹卡等待人工允许 / 拒绝，包括标签错位的情况（`git_push` 标为 `network`，但按 `effectKind` 兜底仍会要求确认）。档位 3 只对本地操作免确认，外部副作用类工具在任何档位都要求确认。
 
 已实现真实执行的工具包括：联网搜索、读取网页、HTTP 请求、下载文件、执行命令与运行验证、后台任务、天气、文件读写 / 编辑 / 搜索 / 补丁、Git 族（需 cwd 指向仓库）、任务管理、翻译（复用已配置模型）、历史回忆、记账、浏览器面板操作。部分 Shorekeeper 专属工具（音乐、朋友圈、知识库、Obsidian、维基等）保留元数据与开关 UI，执行时返回「未接入」占位说明。
 
-判定逻辑集中在 `src/main/safety.ts`，生产代码与评测共用同一份实现。
+判定逻辑集中在 `src/main/safety.ts`，轮次上限集中在 `src/shared/toolLimits.ts`，生产代码与评测共用同一份实现。
 
 ## Skills 技能系统
 
@@ -162,7 +162,7 @@ harness → identity（模式）→ system（模式）→ styles → soul → wo
 src/
   main/                  # Electron 主进程：唯一 Controller 与工具执行边界
     index.ts             # 窗口 / IPC 注册 / 高危确认门 / 会话流
-    llm.ts               # OpenAI 兼容调用、SSE 流式、工具循环（≤8 轮）
+    llm.ts               # OpenAI 兼容调用、SSE 流式、工具循环（≤50 轮，用户可调）
     tools.ts             # 工具注册表（47 个）+ 模式过滤 + 目录注入
     browser-tools.ts     # 浏览器面板 Agent 工具
     safety.ts            # 危险命令识别 / 确认需求判定（纯函数，供评测复用）
@@ -198,11 +198,11 @@ Electron 33 · electron-vite 2 · React 18 · TypeScript 5 · Vite 5 · echarts 
 
 ```bash
 npm run typecheck   # node + web 双份类型检查
-npm run eval        # 74 条评测：正常 / 边界 / 对抗
-npm run build       # 生产构建（renderer JS 约 977KB，有体积警告）
+npm run eval        # 97 条评测：正常 / 边界 / 对抗
+npm run build       # 生产构建（renderer JS 约 1.03MB，有体积警告）
 ```
 
-评测覆盖确认门、Shell 拦截、历史裁剪、Token 估算、时间标签、技能解析与模式过滤（含旧 code 值被拒绝）、备份存档的凭据剔除与路径穿越防护。当前 **74 条全部通过，0 失败、0 已知缺口**。
+评测覆盖确认门、Shell 拦截、SSRF 绕过（十进制 IP / IPv6 映射 / `.localhost`）、历史裁剪、Token 估算、时间标签、技能解析与模式过滤（含旧 code 值被拒绝）、备份存档的凭据剔除与路径穿越防护、工具轮次上限归一化与截断提示。当前 **97 条全部通过，0 失败、0 已知缺口**。
 
 ## 已知限制
 

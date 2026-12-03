@@ -776,6 +776,7 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   onDelta: (text, round) => emit({ type: 'delta', round, text }),
   onReasoning: (text, round) => emit({ type: 'reasoning', round, text }),
   onToolEvent: emitToolEvent,
+  onNotice: (text, round) => emit({ type: 'notice', round: round ?? 0, text }),
   onUsage: (usage, round) => {
   const now = Date.now()
   const durationMs = now - (lastUsageAt > 0 ? lastUsageAt : roundStartAt)

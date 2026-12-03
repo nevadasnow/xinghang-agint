@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ConfigInfo, ImportantDate, LlmConfig, ModelProfile, Reminder, UsageStats, DailyUsage } from '../../../shared/types'
+import { clampToolRounds, MAX_TOOL_ROUNDS } from '../../../shared/toolLimits'
 
 import { VENDOR_PRESETS } from '../../../main/vendors'
 import ToolSettingsModal from './ToolSettingsModal'
@@ -1286,8 +1287,14 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                         <input type="number" min={0} max={10} value={maxRetries} onChange={(e) => setMaxRetries(Number(e.target.value) || 0)} />
                       </label>
                       <label className="field">
-                        <span className="gen-field-label">工具调用轮次上限（0–8，复杂任务建议 6–8）</span>
-                        <input type="number" min={0} max={8} value={maxToolRounds} onChange={(e) => setMaxToolRounds(Math.min(8, Math.max(0, Number(e.target.value) || 0)))} />
+                        <span className="gen-field-label">工具调用轮次上限（0–{MAX_TOOL_ROUNDS}，默认 6）</span>
+                        <input type="number" min={0} max={MAX_TOOL_ROUNDS} value={maxToolRounds} onChange={(e) => setMaxToolRounds(clampToolRounds(Number(e.target.value)))} />
+                        <div className="quick-chips">
+                          {[6, 12, 24, 50].map((n) => (
+                            <button key={n} type="button" className={'quick-chip' + (maxToolRounds === n ? ' on' : '')} onClick={() => setMaxToolRounds(n)}>{n} 轮</button>
+                          ))}
+                        </div>
+                        <p className="gen-field-hint">长任务可自行调高；每多一轮都会把完整历史再发一次接口，token 消耗随之上升。调高不会打断死循环，遇到反复失败建议回复「继续」或拆小任务。</p>
                       </label>
                       <label className="field">
                         <span className="gen-field-label">上下文窗口（tokens）</span>

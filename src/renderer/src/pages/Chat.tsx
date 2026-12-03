@@ -116,6 +116,8 @@ function Chat({
     () => typeof window !== "undefined" && window.matchMedia(NARROW_QUERY).matches
   );
   const [liveCalls, setLiveCalls] = reactExports.useState([]);
+  /** 轮次上限等非错误提示：单独展示，不进正文、不存会话历史；下次发送时清空 */
+  const [roundNotice, setRoundNotice] = reactExports.useState("");
   /** 高危操作确认卡队列：同轮多个危险工具并行时会连发多张卡，按 id 排队避免互相覆盖 */
   const [confirmQueue, setConfirmQueue] = reactExports.useState([]);
   /** agent 提问卡队列：与确认卡同理，按 id 排队 */
@@ -436,6 +438,8 @@ function Chat({
         lastUsageRef.current = { total, prompt: promptN, completion: compN, cacheHit: hit, cacheMiss: miss, model: ev.model };
       } else if (ev.type === "done") {
         finishStreamRef.current(ev.content, ev.reasoning ?? "", ev.toolCalls ?? [], ev.stopped);
+      } else if (ev.type === "notice") {
+        setRoundNotice(String(ev.text ?? ""));
       } else if (ev.type === "error") {
         finishStreamRef.current("", "", [], false, ev.message);
       }
@@ -956,6 +960,7 @@ function Chat({
     setSending(true);
     stopRequestedRef.current = false;
     setLiveCalls([]);
+    setRoundNotice("");
     setLiveReasoning("");
     setLiveText("");
     const curTok = tokStatRef.current ?? emptyTok();
@@ -1590,6 +1595,11 @@ function Chat({
             ] }) }),
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "composer-box", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "composer-cards", children: [
+                  roundNotice && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "round-notice-card", children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "round-notice-ic", children: "!" }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "round-notice-text", children: roundNotice }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "round-notice-close", onClick: () => setRoundNotice(""), "aria-label": "关闭提示", children: "✕" })
+                  ] }),
                   pendingConfirm && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tool-confirm-card", children: [
                     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "tool-card-title", children: ["⚠ 高危操作需要确认", confirmQueue.length > 1 && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tool-card-queue", children: `还有 ${confirmQueue.length - 1} 项待确认` })] }),
                     /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "tool-card-summary", children: pendingConfirm.summary }),

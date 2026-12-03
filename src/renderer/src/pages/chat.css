@@ -1046,6 +1046,45 @@
   flex-direction: column;
   gap: 8px;
 }
+/* 轮次上限等非错误提示：琥珀色横幅，与高危确认卡区分，流结束后仍保留 */
+.round-notice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--warn, #d29922) 45%, transparent);
+  background: color-mix(in srgb, var(--warn, #d29922) 10%, var(--bg-panel));
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  animation: cardIn 0.16s ease;
+}
+.round-notice-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--warn, #d29922);
+  color: #fff;
+  font-weight: 700;
+  font-size: 11px;
+}
+.round-notice-text { flex: 1; min-width: 0; }
+.round-notice-close {
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 2px;
+}
+.round-notice-close:hover { color: var(--text-1); }
 .tool-confirm-card {
   display: flex;
   flex-direction: column;

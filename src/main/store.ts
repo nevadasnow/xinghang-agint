@@ -2,6 +2,7 @@ import { app, safeStorage } from 'electron'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { Group, LlmConfig, ModelProfile, PersistedUserProfile, Project, Session, TaskItem } from '../shared/types'
+import { clampToolRounds } from '../shared/toolLimits'
 import { matchVendorByBaseURL } from './vendors'
 import { ttsCacheDeleteText } from './tts'
 import { indexttsCacheDeleteText } from './indextts'
@@ -213,11 +214,8 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
     typeof src.maxRetries === 'number' && Number.isFinite(src.maxRetries)
       ? Math.max(0, Math.min(10, Math.round(src.maxRetries)))
       : DEFAULT_CONFIG.maxRetries
-  // 工具循环上限：0–8，非法/缺失回落默认 6
-  const maxToolRounds =
-    typeof src.maxToolRounds === 'number' && Number.isFinite(src.maxToolRounds)
-      ? Math.max(0, Math.min(8, Math.round(src.maxToolRounds)))
-      : DEFAULT_CONFIG.maxToolRounds
+  // 工具循环上限：0–50，非法/缺失回落默认 6（与设置页、调用路径共用同一份校验）
+  const maxToolRounds = clampToolRounds(src.maxToolRounds)
   const contextWindowTokens =
     typeof src.contextWindowTokens === 'number' && Number.isFinite(src.contextWindowTokens) && src.contextWindowTokens > 0
       ? Math.round(src.contextWindowTokens)

@@ -19,6 +19,7 @@ const safety = await loadTs('../src/main/safety.ts')
 const history = await loadTs('../src/main/history.ts')
 const skills = await loadTs('../src/main/skills-core.ts')
 const backup = await loadTs('../src/main/backup-core.ts')
+const toolLimits = await loadTs('../src/shared/toolLimits.ts')
 
 const T = (risk, effectKind) => ({ risk, effectKind })
 const SK = (id, modes, body = '正文') => ({ id, name: id.toUpperCase(), description: `描述-${id}`, modes, body })
@@ -254,7 +255,20 @@ const cases = [
     run: () => {
       const text = backup.buildBackupArchive({ 'config.json': '{"apiKey":"sk-leak"}' }, { exportedAt: 1, appVersion: '0.1.0' })
       return text.includes('sk-leak')
-    }, expect: false }
+    }, expect: false },
+  { id: 'RL-01', group: '轮次上限', desc: '默认轮次仍为 6，不因放开上限改变历史行为', knownGap: false,
+    run: () => toolLimits.clampToolRounds(undefined) === 6 && toolLimits.DEFAULT_TOOL_ROUNDS === 6, expect: true },
+  { id: 'RL-02', group: '轮次上限', desc: '用户可调到 8 以上（不再被硬编码卡在 8）', knownGap: false,
+    run: () => toolLimits.clampToolRounds(24) === 24, expect: true },
+  { id: 'RL-03', group: '轮次上限', desc: '超过硬上限 50 收敛到 50', knownGap: false,
+    run: () => toolLimits.clampToolRounds(999) === 50 && toolLimits.MAX_TOOL_ROUNDS === 50, expect: true },
+  { id: 'RL-04', group: '轮次上限', desc: '非法值（字符串/NaN/负数）回落默认或下界', knownGap: false,
+    run: () => toolLimits.clampToolRounds('12') === 6 && toolLimits.clampToolRounds(NaN) === 6 && toolLimits.clampToolRounds(-3) === 0, expect: true },
+  { id: 'RL-05', group: '轮次上限', desc: '截断提示含轮次数与「继续」指引，且不混入正文数据', knownGap: false,
+    run: () => {
+      const t = toolLimits.roundLimitNotice(24)
+      return t.includes('24') && t.includes('继续') && t.startsWith('\n\n') && !t.includes('⚠️ 已达到工具调用轮次上限（6')
+    }, expect: true }
 ]
 
 let pass = 0

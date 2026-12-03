@@ -63,6 +63,12 @@ export type ChatStreamEvent =
       stopped: boolean
     }
   | { type: 'error'; round: number; message: string }
+  | {
+      /** 非错误的纯提示（如命中工具轮次上限），渲染层单独展示，不进正文/会话历史 */
+      type: 'notice'
+      round: number
+      text: string
+    }
 
 /** 主进程 → 渲染进程：终端输出的流式分片 */
 export const TERMINAL_DATA_CHANNEL = 'terminal:data'
