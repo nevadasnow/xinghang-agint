@@ -255,8 +255,10 @@ export interface LlmConfig {
   defaultProfileId: string
   timeoutSec: number
   maxRetries: number
-  /** 单轮对话内工具调用循环上限（0–8，默认 6；防止无限工具循环） */
+  /** 单轮对话内工具调用循环上限（0–50，默认 6；防止无限工具循环，用户可在设置里自调） */
   maxToolRounds: number
+  /** 本地检索增强（RAG）总开关：关闭后不注入检索片段，用户显式附件的全文兜底仍生效 */
+  ragEnabled: boolean
   contextWindowTokens: number
   /** 单次回复最大 Token 数（max_tokens；0=不限制，沿用接口默认） */
   maxTokens: number
@@ -342,6 +344,8 @@ export interface LlmConfig {
   skipCloseConfirm: boolean
   /** 常规设置：agent 执行高危操作（命令/控制输入/外部副作用等）前，在聊天输入框上方请求用户确认 */
   confirmDangerousTools: boolean
+  /** 本机操作权限档（1=仅查看 / 2=工作目录内修改 / 3=完全权限）。权威值只在主进程，渲染层不可通过 config:save 覆盖 */
+  permLevel: 1 | 2 | 3
   /** F8：开机自启 */
   autoLaunch: boolean
   /** F5：全局快捷键唤起窗口 */
@@ -373,8 +377,10 @@ export interface ConfigInfo {
   defaultProfileId: string
   timeoutSec: number
   maxRetries: number
-  /** 单轮对话内工具调用循环上限（0–8，默认 6） */
+  /** 单轮对话内工具调用循环上限（0–50，默认 6） */
   maxToolRounds: number
+  /** 本地检索增强（RAG）总开关（与 LlmConfig.ragEnabled 同源） */
+  ragEnabled: boolean
   contextWindowTokens: number
   /** 单次回复最大 Token 数（max_tokens；0=不限制） */
   maxTokens: number
@@ -458,6 +464,8 @@ export interface ConfigInfo {
   skipCloseConfirm: boolean
   /** 常规设置：agent 执行高危操作前请求用户确认 */
   confirmDangerousTools: boolean
+  /** 本机操作权限档（只读展示；改动须走 setPermLevel，经主进程校验） */
+  permLevel: 1 | 2 | 3
   /** F8：开机自启 */
   autoLaunch: boolean
   /** F5：全局快捷键开关 */

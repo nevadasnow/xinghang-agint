@@ -149,7 +149,8 @@ export type SettingsTab = 'general' | 'model' | 'agent' | 'appearance' | 'voice'
 
 export const THEME_OPTIONS: Array<{ id: ThemeMode; label: string; desc: string }> = [
   { id: 'sky', label: '经典颜色（守岸蓝）', desc: '守岸蓝浅色主题（默认）' },
-  { id: 'dark', label: '纯黑', desc: '深海夜色主题' },
+  { id: 'dark', label: '深海黑', desc: '深海夜色主题' },
+  { id: 'pureblack', label: '纯黑', desc: '极致纯黑主题（无背景光效）' },
   { id: 'light', label: '纯白', desc: '明亮简洁主题' },
   { id: 'system', label: '跟随系统', desc: '自动匹配系统深浅色' },
   { id: 'sakura', label: '绯樱', desc: '暖粉浅色主题' },

@@ -23,3 +23,9 @@ verify-charts.png
 背景音乐/
 素材库/
 *.mp4
+
+# 内部资料：WorkBuddy 工作日志/图标草稿、面试速查、角色人设原稿（不上传 GitHub，本地保留）
+.workbuddy/
+面试速查卡.md
+新人设/
+角色人设/

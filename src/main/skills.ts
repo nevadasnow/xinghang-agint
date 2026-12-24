@@ -3,6 +3,7 @@ import type { ToolMode } from '../shared/types'
 import codeReviewMd from './skills/code-review/SKILL.md'
 import meetingNotesMd from './skills/meeting-notes/SKILL.md'
 import weeklyReportMd from './skills/weekly-report/SKILL.md'
+import modelFolderSortingMd from './skills/model-folder-zh-sorting/SKILL.md'
 import {
   buildSkillCatalog,
   buildSkillDefinitions,
@@ -22,7 +23,8 @@ import {
 const SOURCES = [
   { id: 'code-review', raw: codeReviewMd },
   { id: 'meeting-notes', raw: meetingNotesMd },
-  { id: 'weekly-report', raw: weeklyReportMd }
+  { id: 'weekly-report', raw: weeklyReportMd },
+  { id: 'model-folder-zh-sorting', raw: modelFolderSortingMd }
 ]
 
 export const SKILLS: SkillDefinition[] = buildSkillDefinitions(SOURCES)

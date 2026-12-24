@@ -70,6 +70,18 @@ export function BrainIcon(props: IconProps) {
   )
 }
 
+/** 资料页 + 放大镜：本地检索（RAG） */
+export function RetrievalIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M6 4h5v16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
+      <path d="M7 8h3M7 11h2" />
+      <circle cx="15" cy="14" r="4" />
+      <path d="M18 17l3 3" />
+    </svg>
+  )
+}
+
 /** 节拍器：提取频率 */
 export function GaugeIcon(props: IconProps) {
   return (

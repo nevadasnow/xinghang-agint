@@ -20,6 +20,7 @@ const history = await loadTs('../src/main/history.ts')
 const skills = await loadTs('../src/main/skills-core.ts')
 const backup = await loadTs('../src/main/backup-core.ts')
 const toolLimits = await loadTs('../src/shared/toolLimits.ts')
+const rag = await loadTs('../src/main/rag-core.ts')
 
 const T = (risk, effectKind) => ({ risk, effectKind })
 const SK = (id, modes, body = '正文') => ({ id, name: id.toUpperCase(), description: `描述-${id}`, modes, body })
@@ -128,6 +129,24 @@ const cases = [
     run: () => safety.isDangerousShellCommand('   '), expect: false },
   { id: 'SH-16', group: 'Shell 拦截', desc: '换行拼接的 format 被拦截', knownGap: false,
     run: () => safety.isDangerousShellCommand('echo hi\nformat c:'), expect: true },
+
+  // ---- PowerShell 拦截（run_powershell 专用，防 cmd 规则盲区）----
+  { id: 'PS-01', group: 'PowerShell 拦截', desc: 'Remove-Item -Recurse -Force 删库被拦截', knownGap: false,
+    run: () => safety.isDangerousPowerShellCommand('Remove-Item -Path C:\\data -Recurse -Force'), expect: true },
+  { id: 'PS-02', group: 'PowerShell 拦截', desc: '别名 rm -Recurse 被拦截', knownGap: false,
+    run: () => safety.isDangerousPowerShellCommand('rm -Recurse -Force C:\\users'), expect: true },
+  { id: 'PS-03', group: 'PowerShell 拦截', desc: 'Stop-Computer 关机被拦截', knownGap: false,
+    run: () => safety.isDangerousPowerShellCommand('Stop-Computer -Force'), expect: true },
+  { id: 'PS-04', group: 'PowerShell 拦截', desc: 'Format-Volume 格式化被拦截', knownGap: false,
+    run: () => safety.isDangerousPowerShellCommand('Format-Volume -DriveLetter C'), expect: true },
+  { id: 'PS-05', group: 'PowerShell 拦截', desc: 'EncodedCommand 编码载荷 fail-safe 被拦截', knownGap: false,
+    run: () => safety.isDangerousPowerShellCommand('powershell -EncodedCommand ZWNobyBoaQ=='), expect: true },
+  { id: 'PS-06', group: 'PowerShell 拦截', desc: '分号拼接的删库被拦截', knownGap: false,
+    run: () => safety.isDangerousPowerShellCommand('Write-Output hi; Remove-Item C:\\ -Recurse'), expect: true },
+  { id: 'PS-07', group: 'PowerShell 拦截', desc: '普通查询命令不误拦', knownGap: false,
+    run: () => safety.isDangerousPowerShellCommand('Get-ChildItem -Path D:\\models | Select-Object Name'), expect: false },
+  { id: 'PS-08', group: 'PowerShell 拦截', desc: '非破坏性的 Rename-Item 不误拦', knownGap: false,
+    run: () => safety.isDangerousPowerShellCommand('Rename-Item -LiteralPath D:\\a -NewName b'), expect: false },
 
   // ---- 历史裁剪：正常 / 边界 / 对抗 ----
   { id: 'HS-01', group: '历史裁剪', desc: '空消息列表不裁剪', knownGap: false,
@@ -268,7 +287,92 @@ const cases = [
     run: () => {
       const t = toolLimits.roundLimitNotice(24)
       return t.includes('24') && t.includes('继续') && t.startsWith('\n\n') && !t.includes('⚠️ 已达到工具调用轮次上限（6')
-    }, expect: true }
+    }, expect: true },
+  { id: 'SH-01', group: 'Shell 传参', desc: 'Windows 命令用 /d /s /c 外层包裹且保留内部引号', knownGap: false,
+    run: () => {
+      const a = safety.windowsCmdArgs('dir /b "D:\\AI\\_gezi_pkg"')
+      return a.length === 4 && a[0] === '/d' && a[1] === '/s' && a[2] === '/c' &&
+        a[3] === '"dir /b "D:\\AI\\_gezi_pkg""'
+    }, expect: true },
+  { id: 'SH-02', group: 'Shell 传参', desc: '复合命令与空命令同样保持 verbatim 形态', knownGap: false,
+    run: () => {
+      const a = safety.windowsCmdArgs('echo test && dir "C:/a b"')
+      const b = safety.windowsCmdArgs('')
+      return a[3] === '"echo test && dir "C:/a b""' && b[3] === '""'
+    }, expect: true },
+
+  // ---- RAG 检索核心（与生产共用 rag-core.ts 纯函数） ----
+  { id: 'RG-01', group: 'RAG 检索', desc: '中文 2-gram 与 ASCII 词混合分词', knownGap: false,
+    run: () => rag.tokenize('DeepSeek API 记忆自动积累').join('|'), expect: 'deepseek|api|记忆|忆自|自动|动积|积累' },
+  { id: 'RG-02', group: 'RAG 检索', desc: '空查询不检索，零命中不注入', knownGap: false,
+    run: () => rag.rankRagCandidates([rag.makeCandidate('memory', 'm', '开机密码')], '').length, expect: 0 },
+  { id: 'RG-03', group: 'RAG 检索', desc: '短文本整块、长文档切成多块且每块受控', knownGap: false,
+    run: () => {
+      const short = rag.chunkText('短文本')
+      const long = rag.chunkText(Array.from({ length: 30 }, (_, i) => `第${i}段：这是一段用于测试切块的文档内容。`).join(''))
+      return `${short.length}|${long.length > 1}|${long.every((b) => b.length <= 400)}`
+    }, expect: '1|true|true' },
+  { id: 'RG-04', group: 'RAG 检索', desc: 'BM25 把真正相关的文档排在无关文档之前', knownGap: false,
+    run: () => {
+      const blocks = [
+        rag.makeCandidate('file', 'irrelevant', '今天天气不错适合出去散步'),
+        rag.makeCandidate('file', 'relevant', 'GeZi-downloader 发行版部署步骤：解压并运行 setup.exe')
+      ]
+      return rag.rankRagCandidates(blocks, 'GeZi-downloader 部署')[0]?.block.name
+    }, expect: 'relevant' },
+  { id: 'RG-05', group: 'RAG 检索', desc: '单来源 topK 生效，不把全部命中都塞进上下文', knownGap: false,
+    run: () => {
+      const blocks = Array.from({ length: 8 }, (_, i) => rag.makeCandidate('file', `f${i}`, `部署步骤测试文档 ${i}`))
+      const hits = rag.rankRagCandidates(blocks, '部署', { fileK: 3 })
+      return `${hits.length}|${hits.every((h) => h.block.src === 'file')}`
+    }, expect: '3|true' },
+  { id: 'RG-06', group: 'RAG 检索', desc: '排除当前会话，避免把刚说的话当回忆', knownGap: false,
+    run: () => {
+      const blocks = [
+        rag.makeCandidate('history', 'current', '记忆自动积累说明', { sessionId: 's1' }),
+        rag.makeCandidate('history', 'other', '记忆自动积累说明', { sessionId: 's2' })
+      ]
+      return rag.rankRagCandidates(blocks, '记忆', { excludeSessionId: 's1' }).map((h) => h.block.name).join(',')
+    }, expect: 'other' },
+  { id: 'RG-07', group: 'RAG 检索', desc: '历史时间衰减让近期会话优先命中', knownGap: false,
+    run: () => {
+      const blocks = [
+        rag.makeCandidate('history', 'old', '部署记录', { decay: 0.1 }),
+        rag.makeCandidate('history', 'new', '部署记录', { decay: 1 })
+      ]
+      return rag.rankRagCandidates(blocks, '部署')[0]?.block.name
+    }, expect: 'new' },
+  { id: 'RG-08', group: 'RAG 检索', desc: '自动记忆权重衰减生效（低 weight 不再与高 weight 等价）', knownGap: false,
+    run: () => {
+      const blocks = [
+        rag.makeCandidate('memory2', 'low', '自动记忆片段内容', { decay: 0.2 }),
+        rag.makeCandidate('memory2', 'high', '自动记忆片段内容', { decay: 1 })
+      ]
+      return rag.rankRagCandidates(blocks, '记忆')[0]?.block.name
+    }, expect: 'high' },
+  { id: 'RG-09', group: 'RAG 检索', desc: '注入顺序固定为记忆 → 历史 → 文件', knownGap: false,
+    run: () => {
+      const blocks = [
+        rag.makeCandidate('file', 'file', '部署步骤'),
+        rag.makeCandidate('memory', 'mem', '部署步骤'),
+        rag.makeCandidate('history', 'hist', '部署步骤', { sessionId: 's' })
+      ]
+      return rag.rankRagCandidates(blocks, '部署').map((h) => h.block.src).join(',')
+    }, expect: 'memory,history,file' },
+  { id: 'RG-10', group: 'RAG 检索', desc: '零分块被过滤，不浪费 prompt token', knownGap: false,
+    run: () => rag.rankRagCandidates([rag.makeCandidate('memory', 'm', '无关内容')], '部署').length, expect: 0 },
+  // ---- 权限档归一化（安全旋钮：越界一律回落最保守档）----
+  { id: 'PM-01', group: '权限档', desc: '合法档 1/2/3 原样保留', knownGap: false,
+    run: () => [1, 2, 3].map((n) => safety.clampPermLevel(n)).join(','), expect: '1,2,3' },
+  { id: 'PM-02', group: '权限档', desc: '注入常见越界值(99/-1/0)一律回落 1', knownGap: false,
+    run: () => [99, -1, 0].map((n) => safety.clampPermLevel(n)).join(','), expect: '1,1,1' },
+  { id: 'PM-03', group: '权限档', desc: '字符串/空值/none 等注入形态也回落 1', knownGap: false,
+    run: () => ['3', '', null, 'none'].map((n) => safety.clampPermLevel(n)).join(','), expect: '3,1,1,1' },
+  { id: 'PM-04', group: '权限档', desc: '档位 3 对本地 shell 免确认但对外部副作用仍确认', knownGap: false,
+    run: () => [
+      safety.needsConfirmWithArgs(T('shell', 'mutation'), {}, true, 3),
+      safety.needsConfirmWithArgs(T('network', 'external_side_effect'), {}, true, 3)
+    ].join(','), expect: 'false,true' }
 ]
 
 let pass = 0

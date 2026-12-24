@@ -82,6 +82,15 @@
   filter: blur(1.2px);
 }
 
+/* 深海黑主题：对话界面的浮游光点转为幽蓝微光，更柔更沉，贴合深海意境 */
+html:is([data-theme='dark'],[data-theme='pureblack']) .chat-app .motep {
+  filter: blur(1.8px);
+}
+html:is([data-theme='dark'],[data-theme='pureblack']) .chat-app .motep.glow {
+  box-shadow: 0 0 26px 8px var(--c);
+  filter: blur(1.6px);
+}
+
 @keyframes float-a {
   0% {
     transform: translate3d(0, 0, 0) scale(0.8);
@@ -1029,18 +1038,35 @@
 .composer-box {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 9px;
-  padding: 11px 11px 11px 15px;
-  border-radius: 16px;
+  align-items: center;
+  gap: 10px 8px;
+  /* 两行式：上行输入、下行工具栏。圆角收小 + 留白加大，文字不进圆弧 */
+  padding: 12px 14px 10px;
+  border-radius: 8px;
   border: 1px solid var(--line-hi);
   background: color-mix(in srgb, var(--bg-mid) 86%, transparent);
   box-shadow: var(--shadow);
 }
 
+/* 两行式布局（纯 CSS order 重排，不动 DOM / 逻辑）：
+   第 1 行 = textarea 独占整行；第 2 行 = 附件/工具键靠左、麦克风与发送靠右。
+   .composer-cards 用 order:-1 保持在最上方（确认卡/提问卡）。 */
+.composer-box .attach-btn,
+.composer-box .tool-key-btn {
+  order: 1;
+}
+.composer-box .mic-btn {
+  order: 2;
+}
+.composer-box .send-btn {
+  order: 2;
+  margin-left: auto;
+}
+
 /* 高危操作确认 / agent 提问卡片：独占整行，显示在输入框上方 */
 .composer-cards {
   flex: 1 1 100%;
+  align-self: stretch;
   order: -1;
   display: flex;
   flex-direction: column;
@@ -1176,7 +1202,9 @@
 }
 
 .composer-box textarea {
-  flex: 1;
+  order: 0;
+  flex: 1 1 100%;
+  min-height: 26px;
   background: transparent;
   border: none;
   outline: none;
@@ -1192,6 +1220,34 @@
   color: var(--text-3);
 }
 
+/* 对话输入框：聚焦反馈（边框 + 柔和光晕，随主题色自动适配） */
+.composer-box:focus-within {
+  border-color: var(--sk-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sk-accent) 12%, transparent), var(--shadow);
+}
+
+/* 键盘焦点环：Tab 聚焦到附件/麦克风/发送键时明确可见（WCAG 2.4.7） */
+.composer-box .attach-btn:focus-visible,
+.composer-box .tool-key-btn:focus-visible,
+.composer-box .mic-btn:focus-visible,
+.composer-box .send-btn:focus-visible {
+  outline: 2px solid var(--sk-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-box,
+  .send-btn,
+  .attach-btn,
+  .tool-key-btn,
+  .mic-btn {
+    transition: none;
+  }
+  .send-btn:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
 .send-btn {
   flex: 0 0 auto;
   width: 38px;
@@ -1205,6 +1261,13 @@
   font-weight: 700;
   transition: all 0.18s ease;
   box-shadow: 0 3px 16px rgba(74, 156, 255, 0.35);
+}
+
+/* 发送键内的线条图标：精确居中、避免 span 撑破 grid 单元 */
+.send-btn > span[aria-hidden] {
+  display: grid;
+  place-items: center;
+  line-height: 1;
 }
 
 .send-btn:hover:not(:disabled) {
@@ -1567,6 +1630,8 @@
 }
 
 .attach-list {
+  flex: 1 1 100%;
+  align-self: stretch;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -4810,7 +4875,7 @@
 }
 
 /* 时间戳随主题：纯黑 → 灰白；纯白/浅色 → 灰色 */
-html[data-theme='dark'] .msg-time {
+html:is([data-theme='dark'],[data-theme='pureblack']) .msg-time {
   color: #a9c1dd;
 }
 html[data-theme='light'] .msg-time {
@@ -5119,32 +5184,32 @@ html[data-theme='light'] .msg-time {
 /* ============================================================
    纯黑主题：左栏导航对比度提升
    ============================================================ */
-html[data-theme='dark'] .rail-item {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-item {
   color: #cfdff2;
 }
-html[data-theme='dark'] .rail-item:hover {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-item:hover {
   color: #ffffff;
   background: rgba(122, 170, 230, 0.14);
 }
-html[data-theme='dark'] .rail-item.on {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-item.on {
   color: #ffffff;
   background: linear-gradient(120deg, rgba(91, 155, 213, 0.38), rgba(122, 170, 230, 0.26));
   box-shadow: inset 0 0 0 1px rgba(140, 190, 235, 0.5);
 }
-html[data-theme='dark'] .rail-item .badge {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-item .badge {
   color: #cde4f7;
   background: rgba(91, 155, 213, 0.28);
 }
-html[data-theme='dark'] .fold-head {
+html:is([data-theme='dark'],[data-theme='pureblack']) .fold-head {
   color: #b9d2ec;
 }
-html[data-theme='dark'] .rail-name {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-name {
   color: #e2effc;
 }
-html[data-theme='dark'] .rail-sub {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-sub {
   color: #93b6d9;
 }
-html[data-theme='dark'] .rail-user-name {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-user-name {
   color: #e6f1fc;
 }
 
@@ -5247,10 +5312,10 @@ html[data-theme='dark'] .rail-user-name {
   color: var(--sk-600, #2F6CA8);
 }
 
-html[data-theme='dark'] .chat-app .motep.glow {
+html:is([data-theme='dark'],[data-theme='pureblack']) .chat-app .motep.glow {
   box-shadow: 0 0 26px 8px var(--c);
 }
-html[data-theme='dark'] .chat-app .motep {
+html:is([data-theme='dark'],[data-theme='pureblack']) .chat-app .motep {
   opacity: 0.85;
 }
 
@@ -5287,11 +5352,11 @@ html[data-theme='dark'] .chat-app .motep {
 .rail.tight .rail-hint .rh-text {
   display: none;
 }
-html[data-theme='dark'] .rail-hint {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-hint {
   color: #8faac9;
   border-color: rgba(126, 176, 230, 0.28);
 }
-html[data-theme='dark'] .rail-hint:hover {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-hint:hover {
   color: #cfe0f2;
   border-color: rgba(126, 176, 230, 0.5);
   background: rgba(126, 176, 230, 0.12);
@@ -5382,7 +5447,7 @@ html[data-theme='dark'] .rail-hint:hover {
   padding: 0 2px;
   box-shadow: 0 0 0 1px rgba(255, 208, 74, 0.6);
 }
-html[data-theme='dark'] .bubble mark {
+html:is([data-theme='dark'],[data-theme='pureblack']) .bubble mark {
   background: #ffd84d;
   color: #241a00;
   box-shadow: 0 0 0 1px rgba(255, 208, 74, 0.7);
@@ -5631,14 +5696,14 @@ html[data-theme='dark'] .bubble mark {
 }
 
 /* 查找输入框：跟随主题（纯黑下深底亮字，输入文字清晰可见） */
-html[data-theme='dark'] .chat-search {
+html:is([data-theme='dark'],[data-theme='pureblack']) .chat-search {
   background: rgba(12, 21, 37, 0.72);
 }
-html[data-theme='dark'] .chat-search-input {
+html:is([data-theme='dark'],[data-theme='pureblack']) .chat-search-input {
   background: rgba(24, 39, 64, 0.95);
   color: #eef5fd;
 }
-html[data-theme='dark'] .chat-search-input::placeholder {
+html:is([data-theme='dark'],[data-theme='pureblack']) .chat-search-input::placeholder {
   color: #7d9cc0;
 }
 
@@ -5654,7 +5719,7 @@ html[data-theme='dark'] .chat-search-input::placeholder {
   padding: 0 2px;
   box-shadow: 0 0 0 1px rgba(255, 208, 74, 0.6);
 }
-html[data-theme='dark'] .md mark {
+html:is([data-theme='dark'],[data-theme='pureblack']) .md mark {
   background: #ffd84d;
   color: #241a00;
   box-shadow: 0 0 0 1px rgba(255, 208, 74, 0.7);
@@ -5683,7 +5748,7 @@ html[data-theme='dark'] .md mark {
   padding: 4px 10px;
   max-width: 80%;
 }
-html[data-theme='dark'] .tts-err {
+html:is([data-theme='dark'],[data-theme='pureblack']) .tts-err {
   color: #ff9d9d;
   background: rgba(224, 90, 90, 0.16);
   border-color: rgba(255, 157, 157, 0.3);

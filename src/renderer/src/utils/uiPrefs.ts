@@ -2,7 +2,7 @@
 
 import type { ImportantDate } from '../../../shared/types'
 
-export type ThemeMode = 'sky' | 'dark' | 'light' | 'system' | 'sakura' | 'bamboo' | 'mornye' | 'mita' | 'silverwolf'
+export type ThemeMode = 'sky' | 'dark' | 'pureblack' | 'light' | 'system' | 'sakura' | 'bamboo' | 'mornye' | 'mita' | 'silverwolf'
 export type AvatarShape = 'circle' | 'square'
 
 const THEME_KEY = 'sk-theme'
@@ -20,7 +20,7 @@ export function getTheme(): ThemeMode {
   // 白名单必须与 ThemeMode 的取值完全一致：原先漏了 'sky'，
   // 导致存进 'sky' 时走到默认分支（结果虽然也是 sky，但校验形同虚设，
   // 且以后新增主题时很容易忘记同步这里）
-  return v === 'sky' || v === 'dark' || v === 'light' || v === 'system' || v === 'sakura' || v === 'bamboo' || v === 'mornye' || v === 'mita' || v === 'silverwolf'
+  return v === 'sky' || v === 'dark' || v === 'pureblack' || v === 'light' || v === 'system' || v === 'sakura' || v === 'bamboo' || v === 'mornye' || v === 'mita' || v === 'silverwolf'
     ? (v as ThemeMode)
     : 'sky'
 }

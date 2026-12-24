@@ -41,6 +41,8 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
+  /** 「未接入能力」默认收起：这些工具开关永远无效，不该混在可用列表里当假按钮 */
+  const [showUnavailable, setShowUnavailable] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -122,9 +124,16 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
    * 默认属于当前模式的排在前面，减少寻找成本。
    */
   const visibleTools = useMemo(() => {
-    const active = catalog.filter((t) => !t.deprecated)
+    // 未接入的能力不进主列表：开关点了也没用，留在里面就是假按钮
+    const active = catalog.filter((t) => !t.deprecated && !t.unavailable)
     return [...active].sort((a, b) => Number(isDefaultVisible(b, tab)) - Number(isDefaultVisible(a, tab)))
   }, [catalog, tab, isDefaultVisible])
+
+  /** 未接入能力（单独收起展示，仅告知未来会有哪些能力） */
+  const unavailableTools = useMemo(
+    () => catalog.filter((t) => !t.deprecated && t.unavailable).sort((a, b) => a.name.localeCompare(b.name)),
+    [catalog]
+  )
 
   const effectiveCount = useMemo(
     () => visibleTools.filter((t) => isEffective(t, tab)).length,
@@ -213,7 +222,6 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
                   <div className="tool-main">
                     <div className="tool-name-row">
                       <span className="tool-name">{tool.name}</span>
-                      {tool.unavailable && <em className="tool-badge off">未接入</em>}
                       {tool.chatBuiltin && <em className="tool-badge builtin">内置</em>}
                       {overrideActive && <em className="tool-badge override">手动</em>}
                       {!defaultOn && !overrideActive && <em className="tool-badge inherit">非默认</em>}
@@ -239,9 +247,37 @@ export default function ToolSettingsModal({ open, onClose }: Props) {
           </ul>
         )}
 
+        {unavailableTools.length > 0 && (
+          <div className="unavailable-box">
+            <button
+              type="button"
+              className="unavailable-head"
+              aria-expanded={showUnavailable}
+              onClick={() => setShowUnavailable((v) => !v)}
+            >
+              <span>未接入的能力（{unavailableTools.length}）</span>
+              <span className="unavailable-chevron">{showUnavailable ? '▾' : '▸'}</span>
+            </button>
+            {showUnavailable && (
+              <div className="unavailable-body">
+                <p className="unavailable-note">这些能力暂未接入后端，开关无效，仅列出让你知道未来会有哪些；接入前不会被模型调用。</p>
+                <ul className="unavailable-list">
+                  {unavailableTools.map((tool) => (
+                    <li key={tool.id}>
+                      <span className="tool-name">{tool.name}</span>
+                      <em className="tool-badge off">未接入</em>
+                      <span className="tool-desc">{tool.description}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+
         <p className="tools-footnote">
           「内置」= 聊天模式自动可用；「手动」= 你在此处显式覆盖了默认声明；「非默认」= 该工具默认不在此模式，可手动开启。
-          未列出的 Shorekeeper 专属后端开关已保留，执行体在接入对应服务前返回占位说明。
+          未接入的能力已单独收起，不会作为可点开关出现。
         </p>
 
         {msg && <p className="modal-msg">{msg}</p>}

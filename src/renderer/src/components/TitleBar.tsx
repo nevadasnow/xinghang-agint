@@ -31,7 +31,8 @@ function TitleBar({
   const themeRef = reactExports.useRef(null);
   const THEME_ITEMS = [
     { id: "sky", label: "经典颜色（守岸蓝）" },
-    { id: "dark", label: "纯黑" },
+    { id: "dark", label: "深海黑" },
+    { id: "pureblack", label: "纯黑" },
     { id: "light", label: "纯白" },
     { id: "system", label: "跟随系统" },
     { id: "sakura", label: "绯樱" },

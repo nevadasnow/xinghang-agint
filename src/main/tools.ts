@@ -9,7 +9,7 @@ import { deleteTask, listSessions, listTasks, patchTask, saveTask } from './stor
 import { listMemory } from './memory'
 import { listDocuments } from './rag'
 import { getUsageStats } from './usage'
-import { isDangerousShellCommand, looksLocal, LOCAL_BLOCK_MSG } from './safety'
+import { isDangerousPowerShellCommand, isDangerousShellCommand, looksLocal, LOCAL_BLOCK_MSG, windowsCmdArgs } from './safety'
 import { loadSkillBody } from './skills'
 // 内置浏览器的 Agent 工具（规格 5 · 八）：操作的是右侧面板里那个 <webview> 实例
 import { BROWSER_TOOLS, BROWSER_TOOL_PARAMS } from './browser-tools'
@@ -300,7 +300,7 @@ const SHELL_MAX_BUFFER = 2 * 1024 * 1024
  * 执行外部程序：参数以 argv 数组传递，不经过 shell 字符串拼接。
  * 这是防命令注入的关键——即使参数里带 `&` `;` `"` 也只会被当成普通参数。
  */
-function runArgv(command: string, argv: string[], cwd?: string): Promise<string> {
+function runArgv(command: string, argv: string[], cwd?: string, verbatim = false): Promise<string> {
   return new Promise((resolve) => {
     const isWin = process.platform === 'win32'
     let child: ReturnType<typeof spawn>
@@ -308,7 +308,8 @@ function runArgv(command: string, argv: string[], cwd?: string): Promise<string>
       child = spawn(command, argv, {
         cwd: cwd || undefined,
         windowsHide: true,
-        ...(isWin ? {} : { detached: true })
+        ...(isWin ? {} : { detached: true }),
+        ...(verbatim ? { windowsVerbatimArguments: true } : {})
       })
     } catch (e) {
       resolve(`执行失败：${(e as Error).message}`)
@@ -389,8 +390,29 @@ async function runCommand(command: string, cwd?: string): Promise<string> {
   }
   const isWin = process.platform === 'win32'
   return isWin
-    ? runArgv('cmd.exe', ['/c', command], cwd)
+    ? runArgv('cmd.exe', windowsCmdArgs(command), cwd, true)
     : runArgv(process.env.SHELL || '/bin/sh', ['-c', command], cwd)
+}
+
+/**
+ * run_powershell 专用：命令来自模型，先过 PowerShell 专属危险检测。
+ *
+ * 与 run_shell 的区别：
+ * - 直接 spawn powershell.exe 并以 argv 传命令，不经过 cmd.exe 转手，
+ *   因此命令里的引号不会被 cmd 吃掉（复用 runArgv 的超时/截断/杀进程树）。
+ * - PowerShell 的危险 cmdlet（Remove-Item -Recurse 等）cmd 版规则不认识，
+ *   必须走 isDangerousPowerShellCommand，否则等于开后门。
+ */
+async function runPowerShellCommand(command: string, cwd?: string): Promise<string> {
+  const trimmed = String(command ?? '').trim()
+  if (!trimmed) return '请提供要执行的 PowerShell 命令（command）。'
+  if (process.platform !== 'win32') return 'PowerShell 仅在 Windows 上可用。'
+  if (isDangerousPowerShellCommand(trimmed)) {
+    return '[安全拦截] 该 PowerShell 命令被判定为破坏性操作（删库/格式化/关机/编码载荷），已拒绝执行。'
+  }
+  // -NoProfile 避免用户配置注入；-NonInteractive 防止弹窗卡住；UTF8 输出避免中文乱码
+  const argv = ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', `$OutputEncoding=[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); ${trimmed}`]
+  return runArgv('powershell.exe', argv, cwd)
 }
 
 function notImplemented(name: string): (args: Record<string, unknown>, ctx?: ToolExecContext) => Promise<string> {
@@ -521,6 +543,22 @@ const BUILTIN_CORE: ToolDefinition[] = [
       if (!command) return '请提供要执行的命令（command）。'
       const cwd = String(args.cwd ?? '') || undefined
       return runCommand(command, cwd && existsSync(cwd) ? cwd : undefined)
+    }
+  },
+  {
+    id: 'run_powershell',
+    name: '执行 PowerShell',
+    description: '在 Windows 上执行一条 PowerShell 命令或脚本（PowerShell 语法）。适合批量文件改名、目录整理等 cmd 难以完成的场景。破坏性命令会被拦截。',
+    enabled: true,
+    modes: ['work'],
+    effectKind: 'mutation',
+    risk: 'shell',
+    verificationPolicy: 'none',
+    execute: async (args) => {
+      const command = String(args.command ?? '').trim()
+      if (!command) return '请提供要执行的 PowerShell 命令（command）。'
+      const cwd = String(args.cwd ?? '') || undefined
+      return runPowerShellCommand(command, cwd && existsSync(cwd) ? cwd : undefined)
     }
   },
   {
@@ -1402,6 +1440,7 @@ export const TOOL_PARAMS: Record<string, Record<string, unknown>> = {
   download_file: { type: 'object', properties: { url: { type: 'string', description: '文件下载地址' }, path: { type: 'string', description: '本地保存路径（绝对路径）' } }, required: ['url', 'path'] },
   read_image_url: { type: 'object', properties: { url: { type: 'string', description: '图片网络地址' } }, required: ['url'] },
   run_shell: { type: 'object', properties: { command: { type: 'string', description: '要执行的 Shell 命令（cmd 语法）' }, cwd: { type: 'string', description: '工作目录（可选）' } }, required: ['command'] },
+  run_powershell: { type: 'object', properties: { command: { type: 'string', description: '要执行的 PowerShell 命令或脚本（PowerShell 语法，如 Get-ChildItem、Rename-Item）' }, cwd: { type: 'string', description: '工作目录（可选）' } }, required: ['command'] },
   run_verification: { type: 'object', properties: { verificationType: { type: 'string', enum: ['typecheck', 'test', 'build', 'lint'], description: '验证类型' }, cwd: { type: 'string', description: '项目目录（可选）' } }, required: ['verificationType'] },
   weather: { type: 'object', properties: { city: { type: 'string', description: '城市名' } }, required: ['city'] },
   read_file: { type: 'object', properties: { path: { type: 'string', description: '文件绝对路径' }, startLine: { type: 'number', description: '起始行号（可选，默认 1）' }, maxLines: { type: 'number', description: '最多读取行数（可选，默认 200）' } }, required: ['path'] },

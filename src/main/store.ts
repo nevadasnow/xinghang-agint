@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { Group, LlmConfig, ModelProfile, PersistedUserProfile, Project, Session, TaskItem } from '../shared/types'
 import { clampToolRounds } from '../shared/toolLimits'
+import { clampPermLevel } from './safety'
 import { matchVendorByBaseURL } from './vendors'
 import { ttsCacheDeleteText } from './tts'
 import { indexttsCacheDeleteText } from './indextts'
@@ -90,6 +91,8 @@ export const DEFAULT_CONFIG: LlmConfig = {
   timeoutSec: 120,
   maxRetries: 3,
   maxToolRounds: 6,
+  // RAG 默认开启：零配置即可用；不想让历史/记忆片段进上下文时可在设置里关掉
+  ragEnabled: true,
   contextWindowTokens: 131072,
   maxTokens: 4096,
   temperature: 0.7,
@@ -133,6 +136,7 @@ export const DEFAULT_CONFIG: LlmConfig = {
   closeBehavior: 'ask',
   skipCloseConfirm: false,
   confirmDangerousTools: true,
+  permLevel: 1,
   autoLaunch: false,
   globalShortcutEnabled: true,
   globalShortcut: 'CommandOrControl+Shift+S',
@@ -216,6 +220,8 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
       : DEFAULT_CONFIG.maxRetries
   // 工具循环上限：0–50，非法/缺失回落默认 6（与设置页、调用路径共用同一份校验）
   const maxToolRounds = clampToolRounds(src.maxToolRounds)
+  // RAG 总开关：缺省/旧配置按开启处理，只有显式 false 才关闭
+  const ragEnabled = src.ragEnabled !== false
   const contextWindowTokens =
     typeof src.contextWindowTokens === 'number' && Number.isFinite(src.contextWindowTokens) && src.contextWindowTokens > 0
       ? Math.round(src.contextWindowTokens)
@@ -285,6 +291,7 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
     timeoutSec,
     maxRetries,
     maxToolRounds,
+    ragEnabled,
     contextWindowTokens,
     maxTokens,
     temperature,
@@ -391,6 +398,8 @@ export function normalizeConfig(raw: Partial<LlmConfig> | undefined | null): Llm
     closeBehavior: src.closeBehavior === 'tray' || src.closeBehavior === 'quit' ? src.closeBehavior : 'ask',
     skipCloseConfirm: Boolean(src.skipCloseConfirm),
     confirmDangerousTools: src.confirmDangerousTools !== false,
+    // 权限档：只接受 1/2/3，越界回落默认 1（fail-safe；与 setPermLevel / 评测共用同一纯函数）
+    permLevel: clampPermLevel(src.permLevel),
     autoLaunch: Boolean(src.autoLaunch),
     globalShortcutEnabled: src.globalShortcutEnabled !== false,
     globalShortcut:
@@ -879,6 +888,11 @@ export function loadConfig(): LlmConfig {
 
 export function saveConfig(cfg: LlmConfig): LlmConfig {
   const current = loadConfig()
+
+  // 安全：权限档是本机安全旋钮，权威值只在主进程。
+  // 渲染层通过 config:save 回传的 permLevel 一律忽略（防止提示注入话术诱导前端改档绕过确认门）；
+  // 唯一合法改档入口是主进程的 setPermLevel IPC（带校验）。
+  cfg = { ...cfg, permLevel: current.permLevel }
 
   // 渲染层拿到的 apiKey 是掩码；回传掩码（或空）表示"不改 Key"，
   // 不能把掩码写进配置，否则真 Key 会被 **** 覆盖掉。

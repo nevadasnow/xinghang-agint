@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>守岸人 · 新印象背景预览 v4（轻量修饰）</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+    background: #101216; color: #e8edf4; padding: 36px 40px 56px;
+  }
+  h1 { font-size: 22px; font-weight: 600; letter-spacing: 1px; }
+  .lead { font-size: 13px; color: #8e99a8; margin-top: 8px; line-height: 1.7; }
+  .wrap { display: flex; flex-direction: column; gap: 30px; margin-top: 26px; }
+  .item-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 10px; flex-wrap: wrap; }
+  .item-head b { font-size: 15px; font-weight: 600; color: #dfe7f2; }
+  .item-head span { font-size: 12px; color: #8e99a8; }
+  .win {
+    position: relative; width: 100%; max-width: 900px; height: 380px;
+    border-radius: 14px; overflow: hidden; border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 18px 44px rgba(0,0,0,.4);
+  }
+  .bg { position: absolute; inset: 0; }
+  .bg {
+    background:
+      radial-gradient(900px 640px at 78% -8%, rgba(220, 248, 255, 0.65), transparent 66%),
+      radial-gradient(760px 560px at 8% 104%, rgba(107, 236, 255, 0.42), transparent 68%),
+      radial-gradient(680px 520px at 46% 42%, rgba(255, 255, 255, 0.4), transparent 72%),
+      linear-gradient(160deg, #3d86b8 0%, #62a9d2 46%, #8fc9e4 100%);
+  }
+  .mod { position: absolute; inset: 0; pointer-events: none; }
+
+  /* B1 概念描边：一圈圈同心水波线，从右上散开，越外越淡 */
+  .m-outline {
+    background: repeating-radial-gradient(circle at 78% 18%,
+      transparent 0 54px, rgba(255,255,255,.34) 54px 55px, transparent 55px 110px);
+    -webkit-mask-image: radial-gradient(circle at 78% 18%, #000 0 340px, transparent 660px);
+    mask-image: radial-gradient(circle at 78% 18%, #000 0 340px, transparent 660px);
+  }
+  /* B2 线条修饰：淡斜向流线 */
+  .m-lines {
+    background: repeating-linear-gradient(115deg,
+      transparent 0 40px, rgba(255,255,255,.18) 40px 41px, transparent 41px 80px);
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 96%);
+    mask-image: linear-gradient(180deg, #000 0%, transparent 96%);
+  }
+  /* B3 淡淡印象：蝴蝶水印 + 几圈淡同心圆 */
+  .m-imprint svg { position: absolute; right: 6%; top: 12%; width: 300px; height: 300px; }
+  .m-imprint .rings {
+    position: absolute; inset: 0;
+    background: repeating-radial-gradient(circle at 82% 26%,
+      transparent 0 90px, rgba(255,255,255,.075) 90px 91px, transparent 91px 180px);
+    -webkit-mask-image: radial-gradient(circle at 82% 26%, #000 0 260px, transparent 560px);
+    mask-image: radial-gradient(circle at 82% 26%, #000 0 260px, transparent 560px);
+  }
+
+  .ui { position: relative; z-index: 3; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .halo-c {
+    width: 104px; height: 104px; border-radius: 50%; margin-bottom: 18px;
+    background: radial-gradient(circle, rgba(255,255,255,.9), rgba(220,240,255,.5) 55%, transparent 74%);
+    box-shadow: 0 0 46px rgba(255,255,255,.5);
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid rgba(255,255,255,.6);
+  }
+  .halo-c i {
+    width: 66px; height: 66px; border-radius: 50%; display: block;
+    background: linear-gradient(150deg, #eaf6ff 0%, #a5ceef 45%, #4a9cff 100%);
+    box-shadow: inset 0 0 20px rgba(255,255,255,.5);
+  }
+  .hello { font-size: 20px; font-weight: 600; letter-spacing: 3px; color: #123a63; text-shadow: 0 1px 12px rgba(255,255,255,.7); }
+  .sub { font-size: 12px; color: #3a6390; margin-top: 10px; letter-spacing: 1px; }
+  .fake-input {
+    position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+    width: 66%; height: 46px; border-radius: 10px;
+    background: rgba(255,255,255,.62); border: 1px solid rgba(255,255,255,.8);
+    display: flex; align-items: center; padding: 0 16px;
+    font-size: 12px; color: #6a8aad;
+  }
+  .fake-input em { font-style: normal; margin-left: auto; color: #2f6ca8; }
+  .note { font-size: 12px; color: #798494; margin-top: 9px; line-height: 1.7; }
+  .tag { display:inline-block; font-size:11px; padding:2px 9px; border-radius:10px; background:rgba(107,236,255,.16); color:#1c5f86; margin-left:6px; }
+</style>
+</head>
+<body>
+  <h1>守岸人 · 新印象背景预览 v4（轻量修饰）</h1>
+  <p class="lead">都以你选的「方案 B · 青蓝晨雾」为底，配色和亮度完全不变，只叠加<b>极淡</b>的修饰。四档从上到下：无修饰 → 描边 → 线条 → 印象。全部保持淡亮清爽，凑近才看得见修饰。</p>
+  <div class="wrap">
+    <div class="item">
+      <div class="item-head"><b>B0 · 干净（原版对照）</b><span>什么修饰都没有 · 纯渐变</span></div>
+      <div class="win"><div class="bg"></div>
+        <div class="ui"><div class="halo-c"><i></i></div><div class="hello">愿这片星海，陪你安静地说话</div><div class="sub">守岸人 · 深海的守望者</div>
+          <div class="fake-input">和守岸人聊聊吧<em>↑</em></div></div>
+      </div>
+      <div class="note">#3d86b8 → #8fc9e4 青蓝渐变 + 柔光，无图案 <span class="tag">最清爽</span></div>
+    </div>
+
+    <div class="item">
+      <div class="item-head"><b>B1 · 概念描边</b><span>一圈圈同心水波线 · 呼应守岸人的"共鸣频率"</span></div>
+      <div class="win"><div class="bg"></div><div class="mod m-outline"></div>
+        <div class="ui"><div class="halo-c"><i></i></div><div class="hello">愿这片星海，陪你安静地说话</div><div class="sub">守岸人 · 深海的守望者</div>
+          <div class="fake-input">和守岸人聊聊吧<em>↑</em></div></div>
+      </div>
+      <div class="note">只加白色细同心圆线，越往外越淡 · 有"信号/水波"感 <span class="tag">有秩序</span></div>
+    </div>
+
+    <div class="item">
+      <div class="item-head"><b>B2 · 线条修饰</b><span>极淡斜向流线 · 让画面不空，又不画具体东西</span></div>
+      <div class="win"><div class="bg"></div><div class="mod m-lines"></div>
+        <div class="ui"><div class="halo-c"><i></i></div><div class="hello">愿这片星海，陪你安静地说话</div><div class="sub">守岸人 · 深海的守望者</div>
+          <div class="fake-input">和守岸人聊聊吧<em>↑</em></div></div>
+      </div>
+      <div class="note">115° 半透明细线，上浓下淡自然消隐 · 比银狼斜纹淡得多 <span class="tag">有质感</span></div>
+    </div>
+
+    <div class="item">
+      <div class="item-head"><b>B3 · 淡淡印象</b><span>蝴蝶水印 + 淡同心圆 · 最有角色味道，但仍很淡</span></div>
+      <div class="win"><div class="bg"></div><div class="mod m-imprint">
+        <div class="rings"></div>
+        <svg viewBox="-60 -60 120 120" xmlns="http://www.w3.org/2000/svg">
+          <g fill="rgba(255,255,255,.22)" transform="scale(1.05)">
+            <ellipse cx="-20" cy="-11" rx="19" ry="11" transform="rotate(-28 -20 -11)"/>
+            <ellipse cx="20" cy="-11" rx="19" ry="11" transform="rotate(28 20 -11)"/>
+            <ellipse cx="-16" cy="11" rx="13" ry="9" transform="rotate(24 -16 11)"/>
+            <ellipse cx="16" cy="11" rx="13" ry="9" transform="rotate(-24 16 11)"/>
+            <path d="M0 -14 L0 16 M0 -14 Q-10 -25 -17 -25 M0 -14 Q10 -25 17 -25" stroke="rgba(255,255,255,.22)" stroke-width="1.5" fill="none"/>
+          </g>
+        </svg>
+      </div>
+        <div class="ui"><div class="halo-c"><i></i></div><div class="hello">愿这片星海，陪你安静地说话</div><div class="sub">守岸人 · 深海的守望者</div>
+          <div class="fake-input">和守岸人聊聊吧<em>↑</em></div></div>
+      </div>
+      <div class="note">蝴蝶 + 同心圆都压到 7% 左右透明度，凑近才看清 · 不喧宾夺主 <span class="tag">最像她</span></div>
+    </div>
+  </div>
+</body>
+</html>

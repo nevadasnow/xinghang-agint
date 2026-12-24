@@ -22,7 +22,7 @@ import { buildSystemPrompt, type AgentRoleId } from './prompts'
 import { getUsageStats, recordUsage, resetUsageStats } from './usage'
 import { ASSETS_DIR, CUSTOM_MEDIA_DIR, importMedia, listAssets, openAssetDirInShell } from './assets'
 import { approxTokens, relTimeLabel, trimHistory } from './history'
-import { needsConfirmWithArgs } from './safety'
+import { needsConfirmWithArgs, clampPermLevel } from './safety'
 import { listSkillMetas, skillCatalogForMode } from './skills'
 import { renderProfileBlock, renderTaskBlock } from './facts'
 import { mimoProbe, probe, synthesize, synthesizeMiMo, ttsCacheClear, ttsCacheDeleteText, ttsCacheStats } from './tts'
@@ -539,6 +539,8 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   timeoutSec: cfg.timeoutSec,
   maxRetries: cfg.maxRetries,
   maxToolRounds: cfg.maxToolRounds,
+  ragEnabled: cfg.ragEnabled !== false,
+  permLevel: cfg.permLevel,
   contextWindowTokens: cfg.contextWindowTokens,
   maxTokens: cfg.maxTokens,
   temperature: cfg.temperature,
@@ -699,7 +701,9 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
     return null
   })()
   const lastUserText = lastUserMsg && typeof lastUserMsg.content === 'string' ? lastUserMsg.content.trim() : ''
-  const ragBlock = renderRagBlock(lastUserText, payload.sessionId)
+  // RAG 总开关：关掉就不做检索、不注入任何记忆/历史/文件片段（也不会构建历史索引）。
+  // 用户本次显式附上的文件仍提供全文兜底——那是用户当场给的上下文，不是后台检索。
+  const ragBlock = cfg.ragEnabled === false ? '' : renderRagBlock(lastUserText, payload.sessionId)
   const attachNames = Array.isArray(lastUserMsg?.attachments) ? lastUserMsg.attachments.map((a) => a && a.name ? a.name : '').filter(Boolean) : []
   // P1：自动积累的画像/近况（L0+L1）固定小体积注入；L2 片段走上面 rag 检索按需注入
   const autoBlock = renderMemoryAutoBlock()
@@ -797,7 +801,9 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   // 高危操作执行前确认：向用户展示目的，允许才执行。
   // 本机权限为「完全权限」（档位 3）时视为已授权，直接执行不再逐次确认；其余档位都要确认。
   const cfgNow = loadConfig()
-  const perm = Number(payload.permLevel ?? 1)
+  // 安全：权限档权威值只读主进程 config，绝不信任渲染层随消息传来的 payload.permLevel。
+  // 否则提示注入话术可诱导界面把档位改成 3，跳过本地危险操作的确认门。
+  const perm = cfgNow.permLevel
   // 判定逻辑在 safety.ts（纯函数），评测集与生产共用同一份
   if (needsConfirmWithArgs(tool, args, cfgNow.confirmDangerousTools !== false, perm)) {
     const allowed = await requestToolConfirm(sender, tool, args, controller.signal)
@@ -1043,6 +1049,15 @@ import type { AgentMode, ChatMessage, ConfigInfo, Group, LlmConfig, PersistedUse
   ipcMain.handle('config:save', (_e, cfg: Partial<LlmConfig>) => {
   const current = loadConfig()
   const next = saveConfig({ ...current, ...cfg })
+  return toConfigInfo(next)
+  })
+
+  /**
+   * 本机权限档的唯一合法改档入口（主进程校验）。
+   * 渲染层只能调这个专用通道改档，不能通过 config:save 覆盖；确认门只读主进程 config。
+   */
+  ipcMain.handle('config:setPermLevel', (_e, level: unknown) => {
+  const next = saveConfig({ ...loadConfig(), permLevel: clampPermLevel(level) })
   return toConfigInfo(next)
   })
   

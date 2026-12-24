@@ -237,6 +237,10 @@ export interface ShorekeeperApi {
   }>
   memoryDeleteL2: (id: string) => Promise<{ ok: boolean }>
   memoryClearAuto: () => Promise<{ ok: boolean; cleared: number }>
+  /** RAG 资料库（本地 userData/rag-docs.json）：入库 / 列表 / 移除 */
+  ragSaveDoc: (name: string, content: string) => Promise<{ ok: boolean; error?: string }>
+  ragListDocs: () => Promise<{ ok: boolean; names: string[] }>
+  ragRemoveDoc: (name: string) => Promise<{ ok: boolean; error?: string }>
   /** F1 主动关怀：返回 null 表示此刻不该开口（绝大多数情况） */
   proactiveDecide: (payload: {
     lastChatAt?: number
@@ -267,6 +271,8 @@ export interface ShorekeeperApi {
   tasksReorder: (ids: string[]) => Promise<TaskItem[]>
   getConfig: () => Promise<ConfigInfo>
   saveConfig: (cfg: Partial<LlmConfig>) => Promise<ConfigInfo>
+  /** 修改本机权限档（唯一合法入口，主进程校验范围） */
+  setPermLevel: (level: number) => Promise<ConfigInfo>
   /** 用户画像与重要日期（C1/C4）：独立于 config 存储 */
   getProfile: () => Promise<UserProfile>
   saveProfile: (profile: Partial<UserProfile>) => Promise<UserProfile>

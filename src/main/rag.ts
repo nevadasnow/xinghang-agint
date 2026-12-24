@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { app } from 'electron'
 import { listMemory, getAutoL2 } from './memory'
 import { dataFilePath, listSessions } from './store'
+import { chunkText, makeCandidate, rankRagCandidates, type RagCandidate } from './rag-core'
 
 /**
  * 轻量 RAG（本地检索增强，纯本地、无外部依赖）
@@ -34,9 +35,6 @@ const FILE_K = 5
 const HISTORY_K = 5
 /** 检索命中后单块注入上限（字符） */
 const BLOCK_INJECT_MAX = 240
-/** 文件切块目标长度（字符） */
-const CHUNK_TARGET = 200
-const CHUNK_OVERLAP = 40
 /** 历史会话只索引最近 90 天，避免索引无限膨胀 */
 const MAX_HISTORY_DAYS = 90
 /** 每个会话最多取最近 100 条消息进索引 */
@@ -70,13 +68,17 @@ function loadDocs(): RagStore {
   }
 }
 
-function saveDocs(store: RagStore): void {
+/** 落盘结果必须回传：磁盘满/权限不足时不能让用户以为「入库成功」 */
+function saveDocs(store: RagStore): { ok: boolean; error?: string } {
   const p = storePath()
   try {
     mkdirSync(dirname(p), { recursive: true })
     writeFileSync(p, JSON.stringify(store), 'utf-8')
+    return { ok: true }
   } catch (e) {
-    console.error('[rag] 文档库写入失败:', (e as Error)?.message)
+    const error = (e as Error)?.message ?? '未知写入错误'
+    console.error('[rag] 文档库写入失败:', error)
+    return { ok: false, error: `资料库写入失败：${error}` }
   }
 }
 
@@ -90,18 +92,16 @@ export function saveDocument(name: string, content: string): { ok: boolean; erro
   const idx = st.docs.findIndex((d) => d.name === cleanName)
   if (idx >= 0) st.docs[idx] = { name: cleanName, content: clean, addedAt: Date.now() }
   else st.docs.push({ name: cleanName, content: clean, addedAt: Date.now() })
-  saveDocs(st)
-  return { ok: true }
+  return saveDocs(st)
 }
 
 /** 删除文件（用户移除附件后不再参与检索） */
-export function removeDocument(name: string): { ok: boolean } {
+export function removeDocument(name: string): { ok: boolean; error?: string } {
   const clean = (name ?? '').trim()
   if (!clean) return { ok: true }
   const st = loadDocs()
   st.docs = st.docs.filter((d) => d.name !== clean)
-  saveDocs(st)
-  return { ok: true }
+  return saveDocs(st)
 }
 
 /** 当前资料库中的文件名列表（供 UI/排查看） */
@@ -114,145 +114,8 @@ export function documentSize(name: string): number {
   return loadDocs().docs.find((d) => d.name === name)?.content.length ?? 0
 }
 
-// ---------- 切块 ----------
-
-/** 把长文本切成 ~200 字的重叠块（段落优先，避免把一句话劈开） */
-function chunkText(text: string, target = CHUNK_TARGET, overlap = CHUNK_OVERLAP): string[] {
-  const clean = text.replace(/\r\n/g, '\n').trim()
-  if (!clean) return []
-  if (clean.length <= target * 1.5) return [clean]
-
-  // 先按段落拆，再把超长段落按句子/长度聚合
-  const paras = clean.split(/\n{1,}/).map((p) => p.trim()).filter(Boolean)
-  const blocks: string[] = []
-  let cur = ''
-  for (const p of paras) {
-    if (p.length > target * 1.5) {
-      if (cur) {
-        blocks.push(cur)
-        cur = ''
-      }
-      // 超长段落内部按标点/固定长度切
-      const sentences = p.split(/(?<=[。！？；\n])/).filter(Boolean)
-      let acc = ''
-      for (const s of sentences) {
-        if ((acc + s).length > target && acc) {
-          blocks.push(acc)
-          acc = s
-        } else {
-          acc += s
-        }
-        if (acc.length > target * 1.5) {
-          blocks.push(acc)
-          acc = ''
-        }
-      }
-      if (acc) blocks.push(acc)
-      continue
-    }
-    if ((cur + '\n' + p).length > target && cur) {
-      blocks.push(cur)
-      cur = p
-    } else {
-      cur = cur ? cur + '\n' + p : p
-    }
-  }
-  if (cur) blocks.push(cur)
-  // 去重（重叠切可能出现重复块）
-  const seen = new Set<string>()
-  return blocks.filter((b) => {
-    const k = b.slice(0, 60)
-    if (seen.has(k)) return false
-    seen.add(k)
-    return true
-  })
-}
-
-// ---------- 分词（中文 2-gram + ASCII 词） ----------
-
-function tokenize(text: string): string[] {
-  const tokens: string[] = []
-  const ascii = text.match(/[A-Za-z0-9_]+/g) ?? []
-  for (const w of ascii) tokens.push(w.toLowerCase())
-  // 中文字符序列按 2-gram 切
-  const cjk = text.replace(/[A-Za-z0-9_\s]/g, '')
-  for (let i = 0; i < cjk.length - 1; i++) {
-    tokens.push(cjk.slice(i, i + 2))
-  }
-  // 单字补充（短查询如「歌单」「记忆」2-gram 已覆盖，无需全部单字）
-  return tokens.filter(Boolean)
-}
-
-// ---------- BM25 ----------
-
-interface BlockIndex {
-  src: 'memory' | 'memory2' | 'file' | 'history'
-  name: string
-  text: string
-  terms: string[]
-  len: number
-  /** 历史会话的时间衰减系数（0~1，越旧越小）；P1 自动记忆按权重折算；其余为 1 */
-  decay: number
-  /** 历史块的来源会话 id（用于按当前会话排除；记忆/文件为空） */
-  sessionId?: string
-  /** P1 自动记忆块的 l2 id（注入去重用） */
-  refId?: string
-}
-
-interface RerankIndex {
-  docs: BlockIndex[]
-  avgdl: number
-  df: Map<string, number>
-  n: number
-}
-
-const K1 = 1.2
-const B = 0.75
-
-function buildIndex(blocks: BlockIndex[]): RerankIndex {
-  const df = new Map<string, number>()
-  for (const b of blocks) {
-    const seen = new Set<string>()
-    for (const t of b.terms) {
-      if (!seen.has(t)) {
-        seen.add(t)
-        df.set(t, (df.get(t) ?? 0) + 1)
-      }
-    }
-  }
-  const avgdl = blocks.length > 0 ? blocks.reduce((s, b) => s + b.len, 0) / blocks.length : 1
-  return { docs: blocks, avgdl, df, n: blocks.length }
-}
-
-function idf(index: RerankIndex, term: string): number {  const df = index.df.get(term) ?? 0
-  return Math.log(1 + (index.n - df + 0.5) / (df + 0.5))
-}
-
-function scoreBlock(index: RerankIndex, block: BlockIndex, queryTerms: string[]): number {
-  let score = 0
-  const tfMap = new Map<string, number>()
-  for (const t of block.terms) tfMap.set(t, (tfMap.get(t) ?? 0) + 1)
-  for (const t of queryTerms) {
-    const tf = tfMap.get(t) ?? 0
-    if (tf === 0) continue
-    const denom = tf + K1 * (1 - B + B * (block.len / Math.max(1, index.avgdl)))
-    score += idf(index, t) * ((tf * (K1 + 1)) / denom)
-  }
-  return score
-}
-
-/** 取一个来源的 topK（记忆按条目、文件按块），过滤零分 */
-function topFor(blocks: BlockIndex[], queryTerms: string[], k: number, index: RerankIndex): BlockIndex[] {
-  const scored = blocks
-    .map((b) => ({ b, s: scoreBlock(index, b, queryTerms) }))
-    .filter((x) => x.s > 0)
-    .sort((a, b) => b.s - a.s)
-    .slice(0, k)
-  return scored.map((x) => x.b)
-}
-
 /** 历史索引缓存：data.json 的 mtime 未变时复用（避免每轮全量 parse + tokenize） */
-let historyCache: { mtimeMs: number; blocks: BlockIndex[] } | null = null
+let historyCache: { mtimeMs: number; blocks: RagCandidate[] } | null = null
 
 /**
  * P1 注入去重：同一自动记忆片段 10 分钟内不重复注入（上限 20 条），
@@ -277,8 +140,8 @@ function markInjected(id: string): void {
 }
 
 /** 构建历史对话索引块：全部会话（不含排除），带时间衰减；由 retrieveRelevant 按当前会话过滤 */
-function buildHistoryBlocks(): BlockIndex[] {
-  const blocks: BlockIndex[] = []
+function buildHistoryBlocks(): RagCandidate[] {
+  const blocks: RagCandidate[] = []
   const now = Date.now()
   const cutoff = now - MAX_HISTORY_DAYS * 86_400_000
   const halfLife = DECAY_HALF_LIFE_DAYS * 86_400_000
@@ -292,17 +155,9 @@ function buildHistoryBlocks(): BlockIndex[] {
       if (m.role !== 'user' && m.role !== 'assistant') continue
       const text = typeof m.content === 'string' ? m.content.trim() : ''
       if (!text) continue
-      const terms = tokenize(text)
-      if (terms.length === 0) continue
-      blocks.push({
-        src: 'history' as const,
-        name: s.title || '历史会话',
-        text,
-        terms,
-        len: terms.length,
-        decay,
-        sessionId: s.id
-      })
+      const block = makeCandidate('history', s.title || '历史会话', text, { decay, sessionId: s.id })
+      if (block.len === 0) continue
+      blocks.push(block)
     }
   }
   return blocks
@@ -321,43 +176,27 @@ export function retrieveRelevant(
 ): RagDocBlock[] {
   const q = (query ?? '').trim()
   if (!q) return []
-  const qTerms = tokenize(q)
-  if (qTerms.length === 0) return []
 
   // 记忆条目：手动记忆每条一块
-  const memBlocks: BlockIndex[] = listMemory()
+  const memBlocks: RagCandidate[] = listMemory()
     .filter((m) => m && typeof m.text === 'string' && m.text.trim())
-    .map((m) => {
-      const text = m.text.trim()
-      const terms = tokenize(text)
-      return { src: 'memory' as const, name: m.id, text, terms, len: terms.length, decay: 1 }
-    })
+    .map((m) => makeCandidate('memory', m.id, m.text.trim()))
 
   // P1 自动记忆（L2 片段）：仅 active/aging 参与检索，weight 折算检索衰减（30→1.0 / 10→0.5 / 0→0.2）；
   // 10 分钟内注入过的片段跳过（注入去重）
-  const l2Blocks: BlockIndex[] = getAutoL2()
+  const l2Blocks: RagCandidate[] = getAutoL2()
     .filter((m) => (m.status === 'active' || m.status === 'aging') && m.content && m.content.trim())
     .filter((m) => !isRecentlyInjected(m.id))
-    .map((m) => {
-      const text = m.content.trim()
-      const terms = tokenize(text)
-      return {
-        src: 'memory2' as const,
-        name: m.slug || m.id,
-        text,
-        terms,
-        len: terms.length,
-        decay: Math.max(0.2, Math.min(1, m.weight / 30)),
-        refId: m.id
-      }
-    })
+    .map((m) => makeCandidate('memory2', m.slug || m.id, m.content.trim(), {
+      decay: Math.max(0.2, Math.min(1, m.weight / 30)),
+      refId: m.id
+    }))
 
   // 文件：每个文件切块
-  const fileBlocks: BlockIndex[] = []
+  const fileBlocks: RagCandidate[] = []
   for (const d of loadDocs().docs) {
     for (const chunk of chunkText(d.content)) {
-      const terms = tokenize(chunk)
-      fileBlocks.push({ src: 'file' as const, name: d.name, text: chunk, terms, len: terms.length, decay: 1 })
+      fileBlocks.push(makeCandidate('file', d.name, chunk))
     }
   }
 
@@ -379,39 +218,21 @@ export function retrieveRelevant(
       : historyCache.blocks
   })()
 
-  const pool = buildIndex([...memBlocks, ...l2Blocks, ...fileBlocks, ...historyBlocks])
-  // 手动记忆 + 自动 L2 片段合一路取 topK（自动片段带权重衰减参与打分）
-  const memHits = topFor([...memBlocks, ...l2Blocks], qTerms, memK, pool)
+  // 打分/分来源 topK 全在纯函数核心里（与评测共用），这里只负责取数与裁剪注入长度
+  const hits = rankRagCandidates<RagCandidate>(
+    [...memBlocks, ...l2Blocks, ...fileBlocks, ...historyBlocks],
+    q,
+    { excludeSessionId: opts?.excludeSessionId, memK, fileK, historyK: opts?.historyK ?? HISTORY_K }
+  )
   // 命中注入的自动记忆片段记入去重（10 分钟内不再重复注入）
-  for (const b of memHits) {
-    if (b.refId) markInjected(b.refId)
+  for (const h of hits) {
+    if (h.block.refId) markInjected(h.block.refId)
   }
-  const fileHits = topFor(fileBlocks, qTerms, fileK, pool)
-  // 历史命中：得分乘时间衰减后排序取 topK
-  const historyHits = historyBlocks
-    .map((b) => ({ b, s: scoreBlock(pool, b, qTerms) * b.decay }))
-    .filter((x) => x.s > 0)
-    .sort((a, b) => b.s - a.s)
-    .slice(0, opts?.historyK ?? HISTORY_K)
-    .map((x) => x.b)
-
-  // 记忆命中优先展示；文件块按相关度排序；均截断到注入上限
-  const memOut = memHits.map((b) => ({
-    src: b.src,
-    name: b.name,
-    text: b.text.slice(0, BLOCK_INJECT_MAX)
+  return hits.map(({ block }) => ({
+    src: block.src,
+    name: block.name,
+    text: block.text.slice(0, BLOCK_INJECT_MAX)
   }))
-  const historyOut = historyHits.map((b) => ({
-    src: b.src,
-    name: b.name,
-    text: b.text.slice(0, BLOCK_INJECT_MAX)
-  }))
-  const fileOut = fileHits.map((b) => ({
-    src: b.src,
-    name: b.name,
-    text: b.text.slice(0, BLOCK_INJECT_MAX)
-  }))
-  return [...memOut, ...historyOut, ...fileOut]
 }
 
 /** 渲染检索命中块：空命中返回空串（完全不占 token） */

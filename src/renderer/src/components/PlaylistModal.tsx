@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { musicStore, useMusic } from '../state/musicStore'
 
@@ -40,6 +40,49 @@ function fmtDate(ms: number): string {
   const p = (n: number): string => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
+
+/**
+ * 歌曲列表：独立 memo 组件。
+ * 音乐播放时 musicStore 每 ~0.15s 推进度并通知订阅者，若列表与主面板同处一个组件，
+ * 每次进度更新都会连带重绘全部歌曲行（拖动窗口时就会叠加掉帧）。
+ * 拆出后只要 rows/index/playing 不变，列表就跳过重绘。
+ */
+const SongList = memo(function SongList({
+  rows,
+  index,
+  playing,
+  ready,
+  onPlay
+}: {
+  rows: Row[]
+  index: number
+  playing: boolean
+  ready: boolean
+  onPlay: (i: number) => void
+}) {
+  if (rows.length === 0) {
+    return <p className="pl-empty">曲库为空：把 mp3 / wav / m4a 等文件放进「背景音乐」目录即可。</p>
+  }
+  return (
+    <>
+      {rows.map((r, i) => (
+        <button
+          key={r.url}
+          type="button"
+          className={'pl-row' + (i === index ? ' on' : '')}
+          onClick={() => onPlay(i)}
+        >
+          <span className="pl-ic" aria-hidden="true">
+            {i === index && playing ? '▶' : i === index ? '❚❚' : '♪'}
+          </span>
+          <span className="pl-name">{r.name}</span>
+          <span className="pl-date">{fmtDate(r.mtime)}</span>
+          <span className="pl-dur">{r.duration != null ? fmtDur(r.duration) : ready ? '--:--' : '读取中…'}</span>
+        </button>
+      ))}
+    </>
+  )
+})
 
 /** 打开文件夹图标（currentColor 跟随主题） */
 function FolderIcon() {
@@ -99,7 +142,8 @@ export default function PlaylistModal({ open, onClose }: { open: boolean; onClos
     if (!open) return
     const t = window.setTimeout(() => {
       const el = panelRef.current
-      if (!el || posRef.current) return
+      // 用户若已在拖动，跳过居中，避免抢位置
+      if (!el || posRef.current || dragRef.current) return
       const rh = el.offsetHeight
       const top = Math.round((window.innerHeight - rh) / 2)
       const left = Math.round((window.innerWidth - PL_W) / 2)
@@ -116,8 +160,14 @@ export default function PlaylistModal({ open, onClose }: { open: boolean; onClos
   const timersRef = useRef<number[]>([])
   const cancelRef = useRef(false)
   const panelRef = useRef<HTMLDivElement>(null)
-  /** 拖拽起始记录 */
-  const dragRef = useRef<{ sx: number; sy: number; left: number; top: number } | null>(null)
+  /** 拖拽起始记录（cur 为拖拽中的最新位置，避免每次移动都触发 React 重渲染） */
+  const dragRef = useRef<{
+    sx: number
+    sy: number
+    left: number
+    top: number
+    cur?: { left: number; top: number }
+  } | null>(null)
 
   /** 以曲库为底扫描列表：逐首读取时长（刷新/导入后重新调用即可看到最新曲库） */
   function scan(): void {
@@ -220,23 +270,46 @@ export default function PlaylistModal({ open, onClose }: { open: boolean; onClos
   }, [open, onClose])
 
   // 标题栏拖拽：window 级 pointer 事件
+  // 关键：拖动过程中用 rAF 节流 + 直接改 DOM 的 left/top，不走 React state——
+  // 否则每个 pointermove 都会触发整棵组件树（含全部歌曲行）重渲染，拖动明显掉帧。
+  // 拖动期间 pos 不变，React 认为 style 没变化就不会覆盖手动写入的 left/top；
+  // 松手时才把最终位置写回 state（仅此一次重渲染），值与 DOM 一致，不会闪跳。
   useEffect(() => {
     if (!open) return
+    const panel = panelRef.current
+    let raf = 0
     const onMove = (e: PointerEvent): void => {
       const d = dragRef.current
-      if (!d) return
+      if (!d || !panel) return
       const left = Math.min(Math.max(8, d.left + e.clientX - d.sx), window.innerWidth - 140)
       const top = Math.min(Math.max(8, d.top + e.clientY - d.sy), window.innerHeight - 80)
-      applyPos({ left, top })
+      d.cur = { left, top }
+      if (raf) return
+      raf = window.requestAnimationFrame(() => {
+        raf = 0
+        const cur = dragRef.current?.cur
+        if (!cur || !panel) return
+        panel.style.left = `${cur.left}px`
+        panel.style.top = `${cur.top}px`
+      })
     }
     const onUp = (): void => {
+      const d = dragRef.current
+      if (!d) return
+      if (raf) {
+        window.cancelAnimationFrame(raf)
+        raf = 0
+      }
+      const cur = d.cur
       dragRef.current = null
+      if (cur) applyPos(cur)
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     return () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
+      if (raf) window.cancelAnimationFrame(raf)
     }
   }, [open])
 
@@ -271,6 +344,10 @@ export default function PlaylistModal({ open, onClose }: { open: boolean; onClos
       })
       .catch((e) => setInfo({ text: (e as Error).message, ok: false }))
   }
+
+  /** 稳定的点歌回调（bind 一次固定 this），避免 SongList 因函数引用变化而重绘 */
+  const onPlayRef = useRef<((i: number) => void) | null>(null)
+  if (!onPlayRef.current) onPlayRef.current = musicStore.playAt.bind(musicStore)
 
   if (!open) return null
 
@@ -334,25 +411,7 @@ export default function PlaylistModal({ open, onClose }: { open: boolean; onClos
         </div>
         {!folded && (
           <div className="pl-list">
-            {rows.length === 0 ? (
-              <p className="pl-empty">曲库为空：把 mp3 / wav / m4a 等文件放进「背景音乐」目录即可。</p>
-            ) : (
-              rows.map((r, i) => (
-                <button
-                  key={r.url}
-                  type="button"
-                  className={'pl-row' + (i === index ? ' on' : '')}
-                  onClick={() => musicStore.playAt(i)}
-                >
-                  <span className="pl-ic" aria-hidden="true">
-                    {i === index && playing ? '▶' : i === index ? '❚❚' : '♪'}
-                  </span>
-                  <span className="pl-name">{r.name}</span>
-                  <span className="pl-date">{fmtDate(r.mtime)}</span>
-                  <span className="pl-dur">{r.duration != null ? fmtDur(r.duration) : ready ? '--:--' : '读取中…'}</span>
-                </button>
-              ))
-            )}
+            <SongList rows={rows} index={index} playing={playing} ready={ready} onPlay={onPlayRef.current} />
           </div>
         )}
         {!folded && (

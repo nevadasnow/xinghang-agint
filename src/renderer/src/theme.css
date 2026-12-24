@@ -765,7 +765,7 @@ button {
    主题模式：当前颜色（守岸蓝浅色，默认）/ 纯黑 / 纯白 / 跟随系统
    由渲染层在 <html data-theme=...> 上切换；system 走媒体查询
    ============================================================ */
-html[data-theme='dark'] {
+html:is([data-theme='dark'],[data-theme='pureblack']) {
   --accent-ink: #7cb8ff; /* 深底上的亮蓝文字，AA 7:1 */
   --sk-700: #a9d2ff; /* 深底上的亮蓝点缀文字（原 #1b3a5c 深底不可见），AA 11.8:1 */
   --bg: #0b1322;
@@ -795,33 +795,114 @@ html[data-theme='dark'] {
   --gold-line: rgba(200, 164, 93, 0.5);
 }
 
-html[data-theme='dark'] .starfield {
+/* 深海黑 · 对话背景：沉入深海的蓝黑底 + 透水微光 + 浮游星尘
+   三层叠加：底层海渊渐变 / ::before 细碎星尘 / ::after 大面积柔光与金斑 */
+html:is([data-theme='dark'],[data-theme='pureblack']) .starfield {
   background:
-    radial-gradient(1200px 780px at 82% -12%, rgba(30, 62, 110, 0.55), transparent 62%),
-    radial-gradient(900px 640px at 6% 108%, rgba(23, 48, 88, 0.5), transparent 62%),
-    radial-gradient(700px 520px at 48% 42%, rgba(26, 44, 78, 0.5), transparent 70%),
-    linear-gradient(160deg, #0b1322 0%, #0e1a2e 46%, #0a1626 100%);
+    radial-gradient(1300px 860px at 78% -10%, rgba(28, 66, 124, 0.5), transparent 64%),
+    radial-gradient(1000px 720px at 8% 104%, rgba(18, 52, 104, 0.42), transparent 66%),
+    radial-gradient(760px 560px at 50% 46%, rgba(20, 46, 88, 0.44), transparent 72%),
+    linear-gradient(165deg, #050b16 0%, #0a1a30 48%, #061225 100%);
 }
-html[data-theme='dark'] .starfield::before {
+html:is([data-theme='dark'],[data-theme='pureblack']) .starfield::before {
   background-image:
-    radial-gradient(1.8px 1.8px at 12% 22%, rgba(120, 180, 250, 0.6), transparent 55%),
-    radial-gradient(1.5px 1.5px at 34% 66%, rgba(90, 150, 220, 0.5), transparent 55%),
-    radial-gradient(2px 2px at 55% 18%, rgba(140, 200, 255, 0.5), transparent 55%),
-    radial-gradient(1.4px 1.4px at 72% 48%, rgba(100, 160, 225, 0.5), transparent 55%),
-    radial-gradient(1.9px 1.9px at 88% 78%, rgba(80, 140, 200, 0.55), transparent 55%),
-    radial-gradient(1.5px 1.5px at 21% 84%, rgba(110, 170, 230, 0.5), transparent 55%),
-    radial-gradient(1.7px 1.7px at 64% 88%, rgba(90, 150, 215, 0.45), transparent 55%),
-    radial-gradient(1.2px 1.2px at 8% 46%, rgba(100, 160, 225, 0.5), transparent 55%),
-    radial-gradient(1.5px 1.5px at 92% 30%, rgba(120, 180, 240, 0.5), transparent 55%),
-    radial-gradient(1.4px 1.4px at 44% 94%, rgba(80, 140, 200, 0.5), transparent 55%);
+    radial-gradient(1.6px 1.6px at 12% 22%, rgba(130, 190, 255, 0.55), transparent 55%),
+    radial-gradient(1.2px 1.2px at 34% 66%, rgba(100, 160, 225, 0.45), transparent 55%),
+    radial-gradient(1.9px 1.9px at 55% 18%, rgba(150, 210, 255, 0.5), transparent 55%),
+    radial-gradient(1.1px 1.1px at 72% 48%, rgba(110, 170, 232, 0.45), transparent 55%),
+    radial-gradient(1.7px 1.7px at 88% 78%, rgba(90, 150, 210, 0.5), transparent 55%),
+    radial-gradient(1.3px 1.3px at 21% 84%, rgba(120, 180, 238, 0.45), transparent 55%),
+    radial-gradient(1.5px 1.5px at 64% 88%, rgba(100, 160, 220, 0.4), transparent 55%),
+    radial-gradient(1px 1px at 8% 46%, rgba(110, 170, 230, 0.45), transparent 55%),
+    radial-gradient(1.4px 1.4px at 92% 30%, rgba(130, 190, 248, 0.48), transparent 55%),
+    radial-gradient(1.2px 1.2px at 44% 94%, rgba(90, 150, 210, 0.45), transparent 55%),
+    radial-gradient(1px 1px at 27% 38%, rgba(140, 200, 255, 0.4), transparent 55%),
+    radial-gradient(1.1px 1.1px at 80% 62%, rgba(110, 170, 232, 0.42), transparent 55%);
 }
-html[data-theme='dark'] .starfield::after {
+html:is([data-theme='dark'],[data-theme='pureblack']) .starfield::after {
   background:
-    radial-gradient(220px 160px at 18% 24%, rgba(60, 100, 160, 0.35), transparent 68%),
-    radial-gradient(260px 120px at 78% 96%, rgba(40, 80, 140, 0.3), transparent 72%),
-    radial-gradient(240px 120px at 28% 100%, rgba(50, 90, 150, 0.3), transparent 72%),
-    radial-gradient(3px 3px at 64% 34%, rgba(200, 164, 93, 0.55), transparent 60%),
-    radial-gradient(2.5px 2.5px at 31% 12%, rgba(200, 164, 93, 0.45), transparent 60%);
+    radial-gradient(300px 220px at 20% 22%, rgba(56, 104, 172, 0.3), transparent 70%),
+    radial-gradient(340px 170px at 80% 94%, rgba(34, 76, 142, 0.28), transparent 74%),
+    radial-gradient(280px 150px at 30% 102%, rgba(42, 88, 158, 0.26), transparent 74%),
+    radial-gradient(3px 3px at 64% 34%, rgba(200, 164, 93, 0.5), transparent 60%),
+    radial-gradient(2.5px 2.5px at 31% 12%, rgba(200, 164, 93, 0.4), transparent 60%),
+    radial-gradient(2px 2px at 86% 58%, rgba(198, 162, 96, 0.35), transparent 60%);
+}
+
+/* ============================================================
+   纯黑主题（pureblack）：独立配色 —— 冷银无彩色系。
+   与「深海黑」的区别：不只是背景纯黑，连强调色/色阶/文字/软层
+   全部从海蓝换成冷银白，是一套真正独立的界面主题色。
+   变量覆盖放在 dark 块之后，靠源顺序生效。
+   ============================================================ */
+html[data-theme='pureblack'] {
+  /* 背景与表面：按色卡 #242429 / #383842 —— 中性深灰，R≈G、B 仅高 5~8 */
+  /* 大面积表面统一为色卡 #242429，仅靠边框/极轻明暗区分层次 */
+  --bg: #242429;
+  --bg-deep: #242429;
+  --bg-mid: #242429;
+  --card: #242429;
+  --card-solid: #242429;
+  --bg-panel: var(--card);
+  --bg-panel-solid: var(--card-solid);
+  --bg-input: #242429;
+  --bg-elevated: #28282e;
+  --stroke: rgba(255, 255, 255, 0.1);
+  --stroke-strong: rgba(255, 255, 255, 0.24);
+
+  /* 中性 8 级色阶（替代守岸蓝）：微冷深灰，B 比 R/G 仅高 4~8，无蓝感 */
+  --sk-100: #f5f5f7;
+  --sk-200: #e4e4e8;
+  --sk-300: #cbcbd1;
+  --sk-400: #adadb5;
+  --sk-500: #909099;
+  --sk-600: #6a6a72;
+  --sk-700: #d6d6dd;   /* 深底上的亮银点缀文字，AA 高对比 */
+  --sk-navy: #1a1a1e;
+  --sk-accent: #d0d0d7;  /* 中性浅银强调：醒目又不偏蓝 */
+  --accent: var(--sk-accent);
+  --crystal: var(--sk-accent);
+  --glacier-mist: var(--sk-500);
+  --shore-light: var(--sk-400);
+  --foam-edge: var(--sk-500);
+  --abyss-blue: var(--sk-700);
+  --night-tide: var(--sk-200);
+  --rift-violet: var(--sk-500);
+
+  /* 强调色文字与软层：中性银灰，无蓝 */
+  --accent-ink: #e4e4e9;
+  --accent-soft: rgba(208, 208, 215, 0.14);
+  --accent-glow: rgba(208, 208, 215, 0.38);
+  --violet: var(--sk-500);
+  --violet-soft: rgba(160, 160, 168, 0.13);
+
+  /* 点缀：古金保留（唯一暖色，中性深灰上的高级点缀） */
+  --ancient-gold: #cfc5a6;
+  --gold: var(--ancient-gold);
+  --gold-soft: rgba(207, 197, 166, 0.12);
+  --gold-line: rgba(207, 197, 166, 0.4);
+  --shadow-brass: #a39878;
+
+  /* 文字四级：中性灰，B 比 R/G 仅高 4~6，无蓝调 */
+  --text-1: #f1f1f4;
+  --text-2: #c2c2ca;
+  --text-3: #91919a;
+  --text-mist: var(--sk-400);
+  --text: var(--text-1);
+  --text-dim: var(--text-2);
+  --text-faint: var(--text-3);
+  --snow-veil: var(--text-1);
+  --stone-silence: var(--text-2);
+  --void-veil: var(--bg);
+  --text-on-accent: #16161a;  /* 亮银按钮底 → 深色字，保证可读 */
+
+  /* 语义风险色：网络类原指向蓝，改中性灰 */
+  --risk-net: var(--sk-500);
+  --risk-net-line: rgba(144, 144, 153, 0.4);
+
+  /* 阴影：深灰系 */
+  --shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 16px 44px rgba(0, 0, 0, 0.7);
 }
 
 html[data-theme='light'] {
@@ -1419,206 +1500,206 @@ html[data-theme='mornye'] .starfield {
    纯黑主题：硬编码浅色元素的统一深色覆盖 + 对比度提升
    （覆盖 chat.css / home.css 中写死的白色半透明背景）
    ============================================================ */
-html[data-theme='dark'] .titlebar {
+html:is([data-theme='dark'],[data-theme='pureblack']) .titlebar {
   background: rgba(7, 14, 26, 0.85);
 }
-html[data-theme='dark'] .tb-clock {
+html:is([data-theme='dark'],[data-theme='pureblack']) .tb-clock {
   color: #b9cee6;
 }
-html[data-theme='dark'] .titlebar-btn {
+html:is([data-theme='dark'],[data-theme='pureblack']) .titlebar-btn {
   color: #cfe0f2;
 }
-html[data-theme='dark'] .titlebar-btn:hover {
+html:is([data-theme='dark'],[data-theme='pureblack']) .titlebar-btn:hover {
   background: rgba(126, 176, 230, 0.16);
 }
-html[data-theme='dark'] .pill-tab,
-html[data-theme='dark'] .pill-tab.tb-pick {
+html:is([data-theme='dark'],[data-theme='pureblack']) .pill-tab,
+html:is([data-theme='dark'],[data-theme='pureblack']) .pill-tab.tb-pick {
   background: rgba(17, 28, 50, 0.92);
   border-color: rgba(126, 176, 230, 0.32);
   color: #dceafa;
 }
-html[data-theme='dark'] .pill-tab:hover,
-html[data-theme='dark'] .pill-tab.tb-pick:hover {
+html:is([data-theme='dark'],[data-theme='pureblack']) .pill-tab:hover,
+html:is([data-theme='dark'],[data-theme='pureblack']) .pill-tab.tb-pick:hover {
   background: rgba(28, 44, 74, 0.94);
 }
-html[data-theme='dark'] .pill-tab.open {
+html:is([data-theme='dark'],[data-theme='pureblack']) .pill-tab.open {
   background: rgba(24, 40, 68, 0.96);
 }
-html[data-theme='dark'] .tb-model-name {
+html:is([data-theme='dark'],[data-theme='pureblack']) .tb-model-name {
   color: #dceafa;
 }
 
 /* 左栏面板底（增强分区） */
-html[data-theme='dark'] .rail {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail {
   background: linear-gradient(180deg, rgba(10, 18, 33, 0.88), rgba(9, 16, 30, 0.78));
 }
 
 /* 会话侧栏 / 抽屉（原为白色半透明渐变，dark 下改深色） */
-html[data-theme='dark'] .sidebar,
-html[data-theme='dark'] .aside {
+html:is([data-theme='dark'],[data-theme='pureblack']) .sidebar,
+html:is([data-theme='dark'],[data-theme='pureblack']) .aside {
   background: linear-gradient(180deg, rgba(10, 18, 33, 0.9), rgba(9, 16, 30, 0.84));
   border-color: rgba(126, 176, 230, 0.18);
 }
 
 /* 对话页：头部胶囊 / 模式切换 / 面板按钮 */
-html[data-theme='dark'] .side-mode .mode-switcher,
-html[data-theme='dark'] .hbtn,
-html[data-theme='dark'] .model-chip,
-html[data-theme='dark'] .head-panel-btn,
-html[data-theme='dark'] .head-panel-btn:hover,
-html[data-theme='dark'] .rp-btab.active {
+html:is([data-theme='dark'],[data-theme='pureblack']) .side-mode .mode-switcher,
+html:is([data-theme='dark'],[data-theme='pureblack']) .hbtn,
+html:is([data-theme='dark'],[data-theme='pureblack']) .model-chip,
+html:is([data-theme='dark'],[data-theme='pureblack']) .head-panel-btn,
+html:is([data-theme='dark'],[data-theme='pureblack']) .head-panel-btn:hover,
+html:is([data-theme='dark'],[data-theme='pureblack']) .rp-btab.active {
   background: rgba(20, 32, 56, 0.9);
   border-color: rgba(126, 176, 230, 0.3);
   color: #dbe9f9;
 }
 
 /* 对话页：气泡 / 编辑气泡 / 输入框 / 面板 / 工具卡 / 提示 */
-html[data-theme='dark'] .bubble-ai,
-html[data-theme='dark'] .bubble-edit {
+html:is([data-theme='dark'],[data-theme='pureblack']) .bubble-ai,
+html:is([data-theme='dark'],[data-theme='pureblack']) .bubble-edit {
   background: rgba(23, 37, 63, 0.92);
 }
-html[data-theme='dark'] .composer-box {
+html:is([data-theme='dark'],[data-theme='pureblack']) .composer-box {
   background: rgba(18, 30, 52, 0.92);
   border-color: rgba(126, 176, 230, 0.3);
 }
-html[data-theme='dark'] .composer-box textarea {
+html:is([data-theme='dark'],[data-theme='pureblack']) .composer-box textarea {
   color: #eef5fd;
 }
-html[data-theme='dark'] .composer-box textarea::placeholder {
+html:is([data-theme='dark'],[data-theme='pureblack']) .composer-box textarea::placeholder {
   color: #8faac9;
 }
-html[data-theme='dark'] .stage,
-html[data-theme='dark'] .mem,
-html[data-theme='dark'] .aff,
-html[data-theme='dark'] .tool-call {
+html:is([data-theme='dark'],[data-theme='pureblack']) .stage,
+html:is([data-theme='dark'],[data-theme='pureblack']) .mem,
+html:is([data-theme='dark'],[data-theme='pureblack']) .aff,
+html:is([data-theme='dark'],[data-theme='pureblack']) .tool-call {
   background: rgba(20, 32, 56, 0.9);
   border-color: rgba(126, 176, 230, 0.26);
   color: #dbe9f9;
 }
-html[data-theme='dark'] .toast {
+html:is([data-theme='dark'],[data-theme='pureblack']) .toast {
   background: rgba(18, 30, 52, 0.96);
   color: #dbe9f9;
 }
-html[data-theme='dark'] .msg-opts button {
+html:is([data-theme='dark'],[data-theme='pureblack']) .msg-opts button {
   background: rgba(23, 37, 63, 0.9);
   color: #cfe0f2;
 }
 
 /* 首页：顶栏 / 分段 / 时钟 / 胶囊 / 图标钮 / 音乐钮 */
-html[data-theme='dark'] .topbar {
+html:is([data-theme='dark'],[data-theme='pureblack']) .topbar {
   background: rgba(10, 18, 33, 0.55);
 }
-html[data-theme='dark'] .seg,
-html[data-theme='dark'] .clock,
-html[data-theme='dark'] .pill,
-html[data-theme='dark'] .icon-btn,
-html[data-theme='dark'] .music-btn {
+html:is([data-theme='dark'],[data-theme='pureblack']) .seg,
+html:is([data-theme='dark'],[data-theme='pureblack']) .clock,
+html:is([data-theme='dark'],[data-theme='pureblack']) .pill,
+html:is([data-theme='dark'],[data-theme='pureblack']) .icon-btn,
+html:is([data-theme='dark'],[data-theme='pureblack']) .music-btn {
   background: rgba(20, 32, 56, 0.85);
   color: #dceafa;
 }
-html[data-theme='dark'] .music-btn:hover {
+html:is([data-theme='dark'],[data-theme='pureblack']) .music-btn:hover {
   background: rgba(28, 44, 74, 0.92);
 }
-html[data-theme='dark'] .cp-bubble-ai {
+html:is([data-theme='dark'],[data-theme='pureblack']) .cp-bubble-ai {
   background: rgba(23, 37, 63, 0.92);
 }
 
 /* 侧栏音乐 / 用户弹窗卡片 + 内部控件 */
-html[data-theme='dark'] .rail-music-pop,
-html[data-theme='dark'] .rail-user-pop {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-music-pop,
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-user-pop {
   background: rgba(22, 35, 60, 0.97);
   border-color: rgba(126, 176, 230, 0.3);
 }
-html[data-theme='dark'] .rail-music-pop .rail-music-head,
-html[data-theme='dark'] .rail-music-pop .marquee-inner,
-html[data-theme='dark'] .rail-user-pop-name {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-music-pop .rail-music-head,
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-music-pop .marquee-inner,
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-user-pop-name {
   color: #eef5fd;
 }
-html[data-theme='dark'] .rail-music-ops button:not(.primary),
-html[data-theme='dark'] .rail-music-playlist,
-html[data-theme='dark'] .pl-head,
-html[data-theme='dark'] .pl-foot {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-music-ops button:not(.primary),
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-music-playlist,
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-head,
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-foot {
   background: rgba(20, 32, 56, 0.9);
   color: #dbe9f9;
 }
-html[data-theme='dark'] .rail-music-ops button:not(.primary):hover,
-html[data-theme='dark'] .rail-music-playlist:hover {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-music-ops button:not(.primary):hover,
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-music-playlist:hover {
   background: rgba(28, 44, 74, 0.94);
 }
-html[data-theme='dark'] .rail-seek {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-seek {
   background: rgba(126, 176, 230, 0.16);
 }
-html[data-theme='dark'] .rail-seek i {
+html:is([data-theme='dark'],[data-theme='pureblack']) .rail-seek i {
   background: linear-gradient(90deg, #5B9BD5, #8fc0ee);
 }
 
 /* 歌单窗口 */
-html[data-theme='dark'] .pl-panel {
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-panel {
   background: linear-gradient(180deg, rgba(16, 27, 47, 0.985), rgba(9, 16, 30, 0.985));
   border-color: rgba(126, 176, 230, 0.28);
   box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
 }
-html[data-theme='dark'] .pl-head,
-html[data-theme='dark'] .pl-foot {
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-head,
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-foot {
   background: rgba(14, 24, 43, 0.92);
 }
-html[data-theme='dark'] .pl-row {
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-row {
   color: #dbe9f9;
 }
-html[data-theme='dark'] .pl-row:hover {
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-row:hover {
   background: rgba(126, 176, 230, 0.14);
 }
-html[data-theme='dark'] .pl-row.on {
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-row.on {
   color: #eaf4ff;
   border-color: rgba(126, 176, 230, 0.4);
 }
-html[data-theme='dark'] .pl-dir,
-html[data-theme='dark'] .pl-date,
-html[data-theme='dark'] .pl-dur,
-html[data-theme='dark'] .pl-empty,
-html[data-theme='dark'] .pl-close,
-html[data-theme='dark'] .pl-close:hover,
-html[data-theme='dark'] .pl-icon-btn {
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-dir,
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-date,
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-dur,
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-empty,
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-close,
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-close:hover,
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-icon-btn {
   color: #9db8d6;
 }
-html[data-theme='dark'] .pl-close:hover {
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-close:hover {
   background: rgba(126, 176, 230, 0.14);
   color: #eaf4ff;
 }
-html[data-theme='dark'] .pl-ok {
+html:is([data-theme='dark'],[data-theme='pureblack']) .pl-ok {
   color: #cfe6ff;
 }
 
 /* ============================================================
    纯黑主题：原 var(--sk-700) 深蓝文字（在深底上不可见）→ 提亮
    ============================================================ */
-html[data-theme='dark'] .clock .t {
+html:is([data-theme='dark'],[data-theme='pureblack']) .clock .t {
   color: #e8f4ff;
 }
-html[data-theme='dark'] .clock .d {
+html:is([data-theme='dark'],[data-theme='pureblack']) .clock .d {
   color: #9db8d6;
 }
-html[data-theme='dark'] .card-t,
-html[data-theme='dark'] .hero-name,
-html[data-theme='dark'] .stat-v {
+html:is([data-theme='dark'],[data-theme='pureblack']) .card-t,
+html:is([data-theme='dark'],[data-theme='pureblack']) .hero-name,
+html:is([data-theme='dark'],[data-theme='pureblack']) .stat-v {
   color: #dceefa;
 }
 
 /* 模式切换（首页顶部 / 对话页聊天·代码·工作）选中项：白字 + 亮蓝底 */
-html[data-theme='dark'] .mode-item.active {
+html:is([data-theme='dark'],[data-theme='pureblack']) .mode-item.active {
   background: linear-gradient(120deg, rgba(91, 155, 213, 0.5), rgba(122, 170, 230, 0.38));
   color: #ffffff;
   box-shadow: inset 0 0 0 1px rgba(140, 190, 235, 0.55);
 }
-html[data-theme='dark'] .mode-item {
+html:is([data-theme='dark'],[data-theme='pureblack']) .mode-item {
   color: #a9c3de;
 }
-html[data-theme='dark'] .mode-item:hover {
+html:is([data-theme='dark'],[data-theme='pureblack']) .mode-item:hover {
   color: #eef5fd;
 }
 
 /* 设置页工具开关选中 tab */
-html[data-theme='dark'] .tools-tab.active {
+html:is([data-theme='dark'],[data-theme='pureblack']) .tools-tab.active {
   background: linear-gradient(120deg, rgba(91, 155, 213, 0.5), rgba(122, 170, 230, 0.38));
   color: #ffffff;
   box-shadow: inset 0 0 0 1px rgba(140, 190, 235, 0.55);
@@ -2825,7 +2906,7 @@ html[data-theme='mita'] .side-title {
 }
 
 /* ---------- 深色/米塔主题：开关轨道可见性（原浅蓝底在深紫下隐形） ---------- */
-html[data-theme='dark'] .switch {
+html:is([data-theme='dark'],[data-theme='pureblack']) .switch {
   border-color: rgba(126, 176, 230, 0.55);
   background: rgba(126, 176, 230, 0.14);
 }
@@ -2833,7 +2914,7 @@ html[data-theme='mita'] .switch {
   border-color: rgba(240, 97, 159, 0.55);
   background: rgba(240, 97, 159, 0.16);
 }
-html[data-theme='dark'] .switch.on,
+html:is([data-theme='dark'],[data-theme='pureblack']) .switch.on,
 html[data-theme='mita'] .switch.on {
   border-color: rgba(255, 255, 255, 0.6);
   box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.3), 0 0 10px rgba(255, 255, 255, 0.18), inset 0 1px 2px rgba(255, 255, 255, 0.35);
@@ -3123,4 +3204,149 @@ html[data-theme='mita'] .rail-seek i {
 .command-role-check {
   font-size: var(--fs-min);
   color: var(--accent-ink);
+}
+
+
+/* ============================================================
+   纯黑主题（pureblack）专属覆盖 —— 置于文件末尾，确保级联顺序
+   覆盖上面的 :is(dark,pureblack) 写死蓝色规则（后面的规则胜出）。
+   ============================================================ */
+html[data-theme='pureblack'] .starfield {
+  background: linear-gradient(180deg, #242429 0%, #1e1e22 100%);
+}
+html[data-theme='pureblack'] .starfield::before,
+html[data-theme='pureblack'] .starfield::after {
+  background: none;
+}
+html[data-theme='pureblack'] .chat-app .motes {
+  opacity: 0;
+}
+
+/* 纯黑：写死的品牌蓝（不跟随令牌）统一改冷银 —— 图标/文字蓝 */
+html[data-theme='pureblack'] :is(
+  .thinking-ic, .attach-btn, .tool-key-btn, .attach-chip-ic,
+  .msg-opts button:hover, .thinking summary, .attach-chip, .attach-x:hover,
+  .edit-actions button:last-child, .edit-actions button:last-child:hover
+) {
+  color: var(--sk-accent);
+}
+html[data-theme='pureblack'] .attach-chip {
+  background: rgba(214, 214, 220, 0.1);
+}
+html[data-theme='pureblack'] .attach-x:hover {
+  background: rgba(214, 214, 220, 0.18);
+}
+
+/* 纯黑：蓝底白字的按钮/头像 → 深灰底 + 亮银字（保持冷调且可读） */
+html[data-theme='pureblack'] .avatar-user,
+html[data-theme='pureblack'] .edit-actions button:first-child,
+html[data-theme='pureblack'] .send-btn,
+html[data-theme='pureblack'] .cp-user {
+  background: linear-gradient(130deg, #454549, #2e2e33);
+  color: var(--text-1);
+}
+html[data-theme='pureblack'] .st-sky {
+  background: linear-gradient(150deg, #cbcbd1, #909099);
+}
+
+/* 纯黑：主界面各组件的硬编码蓝色软层 → 冷银软层（去蓝最后一环）。
+   这些是 rgba(74,156,255,·)/rgba(91,155,213,·) 写死值，不跟随令牌，故在此统一中和。 */
+html[data-theme='pureblack'] :is(
+  .side-mode .mode-item.active, .new-chat, .new-chat:hover, .head-mode,
+  .hbtn.on, .msg-opts button:hover, .edit-actions button:last-child,
+  .edit-actions button:last-child:hover, .thinking, .thinking-body,
+  .attach-btn, .attach-btn:hover:not(:disabled), .tool-key-btn,
+  .tool-key-btn:hover:not(:disabled), .tool-key-btn.on, .tool-panel,
+  .tool-path-input, .tool-path-input:focus, .tool-btn, .tool-btn:hover:not(:disabled),
+  .tool-btn.primary, .tool-btn.primary:hover:not(:disabled), .tool-perm-item,
+  .tool-perm-item:hover, .tool-perm-item.on, .tool-perm-foot
+) {
+  background-color: rgba(214, 214, 220, 0.08);
+  border-color: rgba(214, 214, 220, 0.2);
+}
+html[data-theme='pureblack'] .bubble-user {
+  background: rgba(214, 214, 220, 0.12);
+}
+
+/* ============================================================
+   纯黑：关键一步 —— 覆盖 dark 覆盖块里写死的蓝色大面积背景。
+   这些 rgba(10,18,33)/rgba(23,37,63)/rgba(91,155,213) 通过 :is()
+   遗传给 pureblack，令牌改不到，是「还有蓝色调」的真正来源。
+   全部按色卡 #242429 / #383842 重写为中性深灰（R≈G，B 仅高 5~10）。
+   ============================================================ */
+html[data-theme='pureblack'] .titlebar {
+  background: rgba(36, 36, 41, 0.88);
+}
+html[data-theme='pureblack'] :is(.pill-tab.tb-pick, .rp-btab.active) {
+  background: rgba(36, 36, 41, 0.94);
+}
+html[data-theme='pureblack'] :is(.pill-tab.tb-pick:hover, .pill-tab.open) {
+  background: rgba(36, 36, 41, 0.96);
+}
+html[data-theme='pureblack'] :is(.rail, .aside) {
+  background: linear-gradient(180deg, rgba(36, 36, 41, 0.9), rgba(36, 36, 41, 0.84));
+}
+html[data-theme='pureblack'] :is(.bubble-edit, .cp-bubble-ai, .msg-opts button) {
+  background: rgba(36, 36, 41, 0.92);
+}
+html[data-theme='pureblack'] :is(.composer-box, .toast) {
+  background: rgba(36, 36, 41, 0.94);
+}
+html[data-theme='pureblack'] :is(.tool-call, .music-btn, .pl-foot) {
+  background: rgba(36, 36, 41, 0.9);
+}
+html[data-theme='pureblack'] .topbar {
+  background: rgba(36, 36, 41, 0.55);
+}
+html[data-theme='pureblack'] :is(.music-btn:hover, .rail-music-playlist:hover) {
+  background: rgba(36, 36, 41, 0.94);
+}
+html[data-theme='pureblack'] .rail-user-pop {
+  background: rgba(36, 36, 41, 0.97);
+}
+html[data-theme='pureblack'] .pl-panel {
+  background: linear-gradient(180deg, rgba(36, 36, 41, 0.985), rgba(36, 36, 41, 0.985));
+}
+html[data-theme='pureblack'] :is(.titlebar-btn:hover, .rail-seek, .pl-row:hover, .pl-close:hover, .switch) {
+  background: rgba(214, 214, 220, 0.14);
+}
+html[data-theme='pureblack'] .rail-seek i {
+  background: linear-gradient(90deg, #909099, #cbcbd1);
+}
+html[data-theme='pureblack'] :is(.mode-item.active, .tools-tab.active) {
+  background: linear-gradient(120deg, rgba(150, 150, 158, 0.4), rgba(178, 178, 186, 0.3));
+}
+
+/* 纯黑补强：聊天/工作切换按钮 + 侧栏各项的残留蓝（高特异性 + 阴影） */
+html[data-theme='pureblack'] .side-mode .mode-item.active {
+  color: var(--text-1);
+  background: linear-gradient(120deg, rgba(150, 150, 158, 0.4), rgba(178, 178, 186, 0.3));
+  box-shadow: 0 0 0 1px rgba(180, 180, 188, 0.34) inset;
+}
+html[data-theme='pureblack'] :is(.mem, .doc-item, .rail-item, .session-item, .sess-item) {
+  border-left-color: rgba(180, 180, 188, 0.5);
+}
+html[data-theme='pureblack'] :is(.mem-note code, .doc-footnote code, .rp-footnote code, .md-inline-code) {
+  background: rgba(214, 214, 220, 0.1);
+}
+
+/* 纯黑最终兜底：会话侧栏 .sidebar 及内部项（此选择器的深色规则在别处，之前遗漏） */
+html[data-theme='pureblack'] .sidebar,
+html[data-theme='pureblack'] .sidebar.aside {
+  background: linear-gradient(180deg, rgba(36, 36, 41, 0.94), rgba(36, 36, 41, 0.9));
+  border-color: rgba(214, 214, 220, 0.11);
+}
+html[data-theme='pureblack'] :is(.sidebar .hbtn, .sidebar .new-chat, .sidebar .rail-sect) {
+  background-color: rgba(36, 36, 41, 0.7);
+  border-color: rgba(214, 214, 220, 0.16);
+}
+
+/* 纯黑最终：模式切换容器 .mode-switcher 的深蓝底 → 中性灰 */
+html[data-theme='pureblack'] .side-mode .mode-switcher {
+  background: rgba(36, 36, 41, 0.9);
+  border-color: rgba(214, 214, 220, 0.16);
+}
+html[data-theme='pureblack'] .side-mode .mode-item.active {
+  background: linear-gradient(120deg, rgba(150, 150, 158, 0.7), rgba(178, 178, 186, 0.55));
+  box-shadow: 0 0 0 1px rgba(180, 180, 188, 0.34) inset;
 }

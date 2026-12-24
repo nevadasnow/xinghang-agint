@@ -28,7 +28,7 @@ import ToolCallCard from '../components/ToolCallCard'
 import Markdown from '../components/Markdown'
 import RightPanel from '../components/RightPanel'
 import { requestBrowserOpen } from '../utils/browserBridge'
-import { IcSliders, IcFolder, IcShield } from '../components/chat-icons'
+import { IcSliders, IcFolder, IcShield, IcMic, IcSend } from '../components/chat-icons'
 import { FoldChevron } from '../components/FoldChevron'
 import { fmtTime2, fmtTok, stripTimePrefix } from '../utils/chat-utils'
 import { WELCOME, Chevron } from '../components/chat-parts'
@@ -82,20 +82,21 @@ function Chat({
   // 电脑操作（仅 chat / code 模式显示）：项目文件夹面板 + 本机操作权限面板
   const [projectPanelOpen, setProjectPanelOpen] = reactExports.useState(false);
   const [permPanelOpen, setPermPanelOpen] = reactExports.useState(false);
-  const [permLevel, setPermLevel] = reactExports.useState(() => {
-    try {
-      const n = parseInt(localStorage.getItem("sk:permLevel") || "1", 10);
-      return n >= 1 && n <= 3 ? n : 1;
-    } catch {
-      return 1;
-    }
-  });
+  const [permLevel, setPermLevel] = reactExports.useState(1);
+  // 权限档权威值在主进程 config；这里只读展示，改档必须走 setPermLevel 专用通道
+  reactExports.useEffect(() => {
+    window.shorekeeper.getConfig().then((cfg) => {
+      const n = Number(cfg?.permLevel ?? 1);
+      setPermLevel(n >= 1 && n <= 3 ? n : 1);
+    }).catch(() => {});
+  }, []);
   const switchPermLevel = (lv) => {
     const n = Math.min(3, Math.max(1, lv));
     setPermLevel(n);
-    try {
-      localStorage.setItem("sk:permLevel", String(n));
-    } catch {}
+    window.shorekeeper.setPermLevel(n).then((cfg) => {
+      const real = Number(cfg?.permLevel ?? n);
+      setPermLevel(real >= 1 && real <= 3 ? real : 1);
+    }).catch(() => {});
   };
   const [permPath, setPermPath] = reactExports.useState("");
   const [toolBusy, setToolBusy] = reactExports.useState("");
@@ -734,8 +735,11 @@ function Chat({
     }
     fileContentsRef.current[res.name] = res.content;
     setFiles((prev) => prev.some((f2) => f2.name === res.name) ? prev : [...prev, { name: res.name, size: res.size }]);
-    // RAG：文件内容入库，之后按话题检索引用，不再每次对话全量携带
-    window.shorekeeper.ragSaveDoc(res.name, res.content ?? "").catch(() => void 0);
+    // RAG：文件内容入库，之后按话题检索引用，不再每次对话全量携带。
+    // 失败要让用户看见（磁盘满 / 内容为空等），不能静默吞掉；附件全文仍在本次对话里可用。
+    void window.shorekeeper.ragSaveDoc(res.name, res.content ?? "").then((r) => {
+      if (!r?.ok) toast.err(`「${res.name}」入库失败：${r?.error ?? "未知原因"}`);
+    }).catch(() => toast.err(`「${res.name}」入库失败，本次对话仍可使用附件`));
   }
   async function onDropFiles(list) {
     if (!list || list.length === 0 || sending) return;
@@ -754,8 +758,10 @@ function Chat({
       const name = res.name ?? f2.name;
       fileContentsRef.current[name] = res.content ?? "";
       setFiles((prev) => prev.some((x2) => x2.name === name) ? prev : [...prev, { name, size: res.size }]);
-      // RAG：文件内容入库
-      window.shorekeeper.ragSaveDoc(name, res.content ?? "").catch(() => void 0);
+      // RAG：文件内容入库（失败明确提示，避免"以为存上了其实没有"）
+      void window.shorekeeper.ragSaveDoc(name, res.content ?? "").then((r) => {
+        if (!r?.ok) toast.err(`「${name}」入库失败：${r?.error ?? "未知原因"}`);
+      }).catch(() => toast.err(`「${name}」入库失败，本次对话仍可使用附件`));
       added++;
     }
     if (added > 0) toast.ok(`已添加 ${added} 个文件`);
@@ -1675,7 +1681,7 @@ function Chat({
                     title: voice.listening ? "停止语音输入" : "语音输入（需要联网）",
                     "aria-label": voice.listening ? "停止语音输入" : "语音输入",
                     "aria-pressed": voice.listening,
-                    children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "aria-hidden": "true", children: "🎙" })
+                    children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "aria-hidden": "true", children: IcMic })
                   }
                 ),
                 /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -1686,7 +1692,7 @@ function Chat({
                     disabled: !(sending || speaking || presenting || autoRead.speaking) && !input.trim() && files.length === 0,
                     "aria-label": sending || speaking || presenting || autoRead.speaking ? "停止" : "发送",
                     title: sending || speaking || presenting || autoRead.speaking ? "停止生成 / 停止朗读" : "发送",
-                    children: sending ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "stop-ic", "aria-hidden": "true" }) : "➤"
+                    children: sending ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "stop-ic", "aria-hidden": "true" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "aria-hidden": "true", children: IcSend })
                   }
                 )
               ] }),

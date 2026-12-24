@@ -198,6 +198,7 @@ const api = {
   tasksReorder: (ids: string[]) => ipcRenderer.invoke('tasks:reorder', ids),
   getConfig: () => ipcRenderer.invoke('config:get'),
   saveConfig: (cfg: unknown) => ipcRenderer.invoke('config:save', cfg),
+  setPermLevel: (level: number) => ipcRenderer.invoke('config:setPermLevel', level),
   testConfig: (cfg: unknown) => ipcRenderer.invoke('config:test', cfg),
   listModels: (cfg: unknown) => ipcRenderer.invoke('config:listModels', cfg),
   // Token 用量统计（仅本地；返回全机累计与按模型明细）

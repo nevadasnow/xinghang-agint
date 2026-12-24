@@ -9,14 +9,14 @@ import { renderEnvBlock, snapshot, type EnvSnapshot } from './env'
 // 经 vite ?raw 打包进主进程，无需运行时读盘。
 //
 // 角色化：每个人设一个文件夹（prompts/<角色id>/），文件夹内
-// 10 个同名文件各管一层。切换角色时 soul 与 harness/identity/
+// 9 个同名文件各管一层。切换角色时 soul 与 harness/identity/
 // system/styles/worldbook 全部随之切换，避免不同角色的对话
 // 混入彼此的专属设定。
 //
 // 新增角色三步：
 //   1) 在 prompts/ 下新建 <角色id>/ 文件夹，放入 soul.md 等
-//      10 个同名 .md 文件；
-//   2) 在下方 import 区为该角色加 10 个 import（文件名同名）；
+//      9 个同名 .md 文件；
+//   2) 在下方 import 区为该角色加 9 个 import（文件名同名）；
 //   3) 在 ROLE_LAYERS 注册表加一条记录。
 // ============================================================
 
@@ -27,7 +27,6 @@ import shorekeeperChatSystem from './prompts/shorekeeper/chat_system.md'
 import shorekeeperCodeSystem from './prompts/shorekeeper/code_system.md'
 import shorekeeperWorkSystem from './prompts/shorekeeper/work_system.md'
 import shorekeeperChatIdentity from './prompts/shorekeeper/chat_identity.md'
-import shorekeeperCodeIdentity from './prompts/shorekeeper/code_identity.md'
 import shorekeeperWorkIdentity from './prompts/shorekeeper/work_identity.md'
 import shorekeeperStyles from './prompts/shorekeeper/styles.md'
 import shorekeeperWorldbook from './prompts/shorekeeper/worldbook.md'
@@ -39,7 +38,6 @@ import mornyeChatSystem from './prompts/mornye/chat_system.md'
 import mornyeCodeSystem from './prompts/mornye/code_system.md'
 import mornyeWorkSystem from './prompts/mornye/work_system.md'
 import mornyeChatIdentity from './prompts/mornye/chat_identity.md'
-import mornyeCodeIdentity from './prompts/mornye/code_identity.md'
 import mornyeWorkIdentity from './prompts/mornye/work_identity.md'
 import mornyeStyles from './prompts/mornye/styles.md'
 import mornyeWorldbook from './prompts/mornye/worldbook.md'
@@ -51,7 +49,6 @@ import kindmitaChatSystem from './prompts/kindmita/chat_system.md'
 import kindmitaCodeSystem from './prompts/kindmita/code_system.md'
 import kindmitaWorkSystem from './prompts/kindmita/work_system.md'
 import kindmitaChatIdentity from './prompts/kindmita/chat_identity.md'
-import kindmitaCodeIdentity from './prompts/kindmita/code_identity.md'
 import kindmitaWorkIdentity from './prompts/kindmita/work_identity.md'
 import kindmitaStyles from './prompts/kindmita/styles.md'
 import kindmitaWorldbook from './prompts/kindmita/worldbook.md'
@@ -63,7 +60,6 @@ import silverwolfChatSystem from './prompts/silverwolf/chat_system.md'
 import silverwolfCodeSystem from './prompts/silverwolf/code_system.md'
 import silverwolfWorkSystem from './prompts/silverwolf/work_system.md'
 import silverwolfChatIdentity from './prompts/silverwolf/chat_identity.md'
-import silverwolfCodeIdentity from './prompts/silverwolf/code_identity.md'
 import silverwolfWorkIdentity from './prompts/silverwolf/work_identity.md'
 import silverwolfStyles from './prompts/silverwolf/styles.md'
 import silverwolfWorldbook from './prompts/silverwolf/worldbook.md'

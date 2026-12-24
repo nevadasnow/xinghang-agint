@@ -20,7 +20,8 @@ import VoiceSettingsTab, { type VoiceSettingsTabHandle } from './VoiceSettingsTa
 import {
   PowerIcon, NoPromptIcon, ShieldAlertIcon, AutoStartIcon, BrainIcon,
   GaugeIcon, ChipIcon, TrashIcon as GenTrashIcon, LinkIcon, CubeIcon,
-  KeyIcon, CheckIcon as GenCheckIcon, TrayIcon, ExitIcon, HelpIcon
+  KeyIcon, CheckIcon as GenCheckIcon, TrayIcon, ExitIcon, HelpIcon,
+  RetrievalIcon
 } from './GeneralSettingsIcons'
 import {
   DEFAULT_USER_NAME,
@@ -103,6 +104,15 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
       alive = false
     }
   }, [open])
+  /** 本地资料库文件数：设置页打开时读一次，上传/清理由聊天页与这里各自维护 */
+  useEffect(() => {
+    if (!open) return
+    let alive = true
+    void Promise.resolve(window.shorekeeper.ragListDocs())
+      .then((r) => { if (alive && r?.ok && Array.isArray(r.names)) setRagDocs(r.names) })
+      .catch(() => void 0)
+    return () => { alive = false }
+  }, [open])
   async function refreshUsage(): Promise<void> {
     setUsage(await window.shorekeeper.getUsage())
   }
@@ -135,10 +145,10 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   /** 全局快捷键是否真的注册上了（被别的程序占用时会失败，需要如实告知） */
   const [scRegistered, setScRegistered] = useState<boolean | null>(null)
   /* ---------- 常规设置：分区收纳（默认收起低频项，状态仅本次打开内保留） ---------- */
-  const GEN_SECTIONS = ['close', 'startup', 'memory', 'interval', 'model', 'danger'] as const
+  const GEN_SECTIONS = ['close', 'startup', 'memory', 'rag', 'interval', 'model', 'danger'] as const
   type GenSectionId = typeof GEN_SECTIONS[number]
   const [genOpen, setGenOpen] = useState<Record<GenSectionId, boolean>>({
-    close: true, startup: true, memory: true, interval: true, model: false, danger: false
+    close: true, startup: true, memory: true, rag: true, interval: true, model: false, danger: false
   })
   const genAllOpen = GEN_SECTIONS.every((id) => genOpen[id])
   function toggleGen(id: GenSectionId): void {
@@ -157,6 +167,10 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
   const [memoryApiKeyDraft, setMemoryApiKeyDraft] = useState('')
   const [memoryKeySet, setMemoryKeySet] = useState(() => Boolean(current?.memoryApiKey))
   const [memoryMsg, setMemoryMsg] = useState('')
+  /* ---------- 本地检索（RAG） ---------- */
+  const [ragEnabled, setRagEnabled] = useState(() => current?.ragEnabled !== false)
+  const [ragDocs, setRagDocs] = useState<string[]>([])
+  const [ragMsg, setRagMsg] = useState('')
   /* ---------- E5 定时提醒 ---------- */
   const [reminders, setReminders] = useState<Reminder[]>([])
   const [remText, setRemText] = useState('')
@@ -333,6 +347,29 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
     setMemoryMsg('记忆模型 API Key 已保存')
   }
 
+  /* ---------- 本地检索（RAG） ---------- */
+
+  /** RAG 总开关（即时保存）：关闭后不再检索记忆/文档/历史，附件全文兜底不受影响 */
+  async function saveRagEnabled(v: boolean): Promise<void> {
+    setRagEnabled(v)
+    const next = await window.shorekeeper.saveConfig({ ragEnabled: v })
+    onSaved?.(next)
+    setMsg(v ? '已开启：本地记忆 / 文档 / 历史按话题检索后注入' : '已关闭：不再注入检索片段（本次附件全文仍可用）')
+  }
+
+  /** 清空资料库：只删本地 rag-docs.json 里的文档，不动记忆与会话 */
+  async function clearRagDocs(): Promise<void> {
+    if (ragDocs.length === 0) {
+      setRagMsg('资料库目前是空的：在聊天里上传文件即可入库。')
+      return
+    }
+    const ok = window.confirm(`确定清空 ${ragDocs.length} 份本地资料吗？\n聊天中上传过的文件将不再被检索；已发出的消息不受影响。\n此操作不可撤销。`)
+    if (!ok) return
+    for (const name of ragDocs) await window.shorekeeper.ragRemoveDoc(name)
+    setRagMsg(`已清空 ${ragDocs.length} 份资料`)
+    setRagDocs([])
+  }
+
   /** 清空自动记忆（二次确认） */
   async function clearAutoMemory(): Promise<void> {
     const ok = window.confirm('确定清空全部自动记忆吗？\n将删除自动积累的画像、近况、全部记忆片段与冲突/回顾日志。\n手动记忆不受影响，此操作不可撤销。')
@@ -463,6 +500,9 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
     setMemoryApiKeyDraft('')
     setMemoryKeySet(Boolean(current?.memoryApiKey))
     setMemoryMsg('')
+    // RAG 总开关回填：显式保存过的关闭状态不能被 current 变化冲掉
+    setRagEnabled(current?.ragEnabled !== false)
+    setRagMsg('')
     // 已有 Key：默认锁定并以 * 显示（真实值保留，二次连接无需重输）；空 Key 才明文输入
     setKeyLocked(Boolean(current?.apiKey))
     setMaskedKey(Boolean(current?.apiKey))
@@ -905,6 +945,40 @@ export default function SettingsModal({ open, current, onClose, onSaved }: Props
                         <span className="switch-knob" aria-hidden="true" />
                       </span>
                     </button>
+                  </div>}
+                </div>
+
+                {/* 本地检索（RAG） */}
+                <div className="gen-card gen-fold-card">
+                  <GenFoldHead
+                    icon={RetrievalIcon}
+                    title="本地检索 (RAG)"
+                    sub="记忆 / 上传文档 / 历史会话按当前话题检索后再注入"
+                    on={genOpen.rag}
+                    onToggle={() => toggleGen('rag')}
+                  />
+                  {genOpen.rag && <div className="gen-card-body">
+                    <button
+                      type="button"
+                      className="gen-switch-row"
+                      role="switch"
+                      aria-checked={ragEnabled}
+                      onClick={() => void saveRagEnabled(!ragEnabled)}
+                    >
+                      <span className="gen-switch-ic"><RetrievalIcon /></span>
+                      <span className="gen-switch-text">
+                        <span className="gen-switch-label">开启本地检索</span>
+                        <span className="gen-switch-desc">关闭后不再检索历史对话与记忆片段，更省 token；本次上传的附件全文仍会提供</span>
+                      </span>
+                      <span className={'switch' + (ragEnabled ? ' on' : '')}>
+                        <span className="switch-knob" aria-hidden="true" />
+                      </span>
+                    </button>
+                    <p className="settings-feedback">资料库：{ragDocs.length} 份文档（聊天中 ＋ 上传即入库，保存在本机 rag-docs.json）</p>
+                    <button type="button" className="memory-clear-btn" onClick={() => void clearRagDocs()}>
+                      清空资料库
+                    </button>
+                    {ragMsg && <p className="settings-feedback">{ragMsg}</p>}
                   </div>}
                 </div>
 

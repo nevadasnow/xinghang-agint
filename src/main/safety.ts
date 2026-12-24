@@ -15,6 +15,25 @@ export const CONFIRM_RISKS: ReadonlyArray<ToolDefinition['risk']> = [
   'fs-write'
 ]
 
+/**
+ * Windows 下执行模型给出的 shell 命令时，必须用 verbatim 参数 + /s /c 外层包裹。
+ * 否则 Node 会把命令里的引号转义成 \" 再交给 cmd.exe，cmd 不认识这种转义，
+ * 带引号的路径会变成非法语法（"文件名、目录名或卷标语法不正确"）。
+ * 抽成纯函数供生产与评测共用，避免参数形态再次漂移。
+ */
+export function windowsCmdArgs(command: string): string[] {
+  return ['/d', '/s', '/c', `"${command}"`]
+}
+
+/**
+ * 权限档归一化：只接受 1/2/3，越界一律回落 1（fail-safe 最保守）。
+ * 供配置读取、setPermLevel IPC 与评测共用，避免各处校验漂移。
+ */
+export function clampPermLevel(value: unknown): 1 | 2 | 3 {
+  const n = Number(value)
+  return n === 2 || n === 3 ? n : 1
+}
+
 /** 会改变远端状态的 HTTP 方法：即使工具被标成 read，也不能绕过确认 */
 const MUTATING_HTTP_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
@@ -167,6 +186,55 @@ export function isDangerousShellCommand(command: string, depth = 0): boolean {
       // 只剩代理前缀（无有效载荷）时不递归，避免空串被当成危险
       if (inner && inner !== segment && isDangerousShellCommand(inner, depth + 1)) return true
     }
+  }
+  return false
+}
+
+/**
+ * PowerShell 危险命令检测（run_powershell 专用）。
+ *
+ * 为什么单独写：cmd 版的 DANGEROUS_SEGMENT_RE 只认 del/format/shutdown 这些
+ * cmd 语法，PowerShell 的 Remove-Item -Recurse -Force C:\ 之类它一个都不认识。
+ * 若 run_powershell 只过 cmd 检测，等于给危险操作开了后门。
+ *
+ * 判定策略：按 PowerShell 分隔符拆段 → 去掉调用运算符 & 与引号 → 命中破坏性
+ * cmdlet（含常用别名）即拒绝。拿不准的（深层嵌套/编码字符串）fail-safe 拒绝。
+ */
+const PS_SEPARATOR_RE = /(?:\r?\n|;|\||&&|\|\|)/
+
+/** 破坏性 cmdlet / 别名：删库、格式化卷、关机重启、停进程树、改注册表 */
+const PS_DANGEROUS_RE =
+  /^\s*(?:&\s*)?(?:['"])?(?:Remove-Item|ri|rm|del|erase|Format-Volume|Clear-Disk|Stop-Computer|Restart-Computer|Stop-Process|sp|kill|Remove-PSDrive|Set-ItemProperty|Remove-ItemProperty|rd|rmdir)\b/i
+
+/** 明显指向系统盘/根目录的参数（配合上面 cmdlet 才危险，单独出现不拦） */
+const PS_TARGET_RE = /(?:[a-z]:\\?$|\\$|^\/$|(?:-Path|-LiteralPath)\s+['"]?[a-z]:\\?['"]?)/i
+
+/**
+ * PowerShell 命令是否危险。
+ * - 命中破坏性 cmdlet 且带 -Recurse/-Force 或指向系统盘/根目录 → 危险
+ * - 直接关机/重启/清盘/格式化 → 无条件危险
+ * - 编码调用（FromBase64String / -EncodedCommand）无法判定 → fail-safe 危险
+ */
+export function isDangerousPowerShellCommand(command: string, depth = 0): boolean {
+  if (typeof command !== 'string' || !command.trim()) return false
+  if (depth > MAX_NESTING) return true
+  // 编码命令无法静态判定载荷，一律拒绝
+  if (/-EncodedCommand\b|FromBase64String\b/i.test(command)) return true
+
+  for (const raw of command.split(PS_SEPARATOR_RE)) {
+    let seg = stripQuotes(raw).trim()
+    // 去掉开头的调用运算符 & 与可能的括弧
+    seg = seg.replace(/^&\s*/, '').replace(/^\(\s*/, '').trim()
+    if (!seg) continue
+
+    if (/^(?:Format-Volume|Clear-Disk|Stop-Computer|Restart-Computer)\b/i.test(seg)) return true
+
+    const m = seg.match(PS_DANGEROUS_RE)
+    if (!m) continue
+    // 删除类：带 Recurse/Force 或目标指向系统盘/根目录 → 危险
+    if (/-Recurse\b|-Force\b/i.test(seg) || PS_TARGET_RE.test(seg)) return true
+    // 直接删 C:\ 之类（无开关但路径是根）
+    if (/(?:rm|ri|Remove-Item|del)\s+['"]?[a-z]:\\/i.test(seg)) return true
   }
   return false
 }
